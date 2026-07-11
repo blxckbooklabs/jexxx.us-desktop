@@ -1,0 +1,38 @@
+interface JexxxusApi {
+  updater: {
+    check: () => Promise<unknown>;
+    download: () => Promise<{ success: boolean; error?: string }>;
+    install: () => void;
+    onStatus: (callback: (data: unknown) => void) => void;
+    onProgress: (callback: (data: unknown) => void) => void;
+  };
+  auth: {
+    deviceStart: (codeChallenge: string) => Promise<unknown>;
+    devicePoll: (userCode: string) => Promise<unknown>;
+    getSession: () => Promise<{ token: string; email: string; userId: string } | null>;
+    logout: () => Promise<{ success: boolean }>;
+  };
+  terminal: {
+    spawn: () => Promise<{ success: boolean; pid?: number; error?: string }>;
+    write: (data: string) => Promise<{ success: boolean; error?: string }>;
+    kill: () => Promise<{ success: boolean }>;
+    resize: (cols: number, rows: number) => Promise<{ success: boolean }>;
+    onData: (callback: (data: string) => void) => void;
+    onExit: (callback: (data: { code: number | null }) => void) => void;
+  };
+  platforms: {
+    list: () => readonly {
+      id: string;
+      label: string;
+      url: string;
+    }[];
+  };
+}
+
+declare global {
+  interface Window {
+    jexxxus: JexxxusApi;
+  }
+}
+
+export {};

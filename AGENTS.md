@@ -1,0 +1,126 @@
+# DOX framework — jexxx.us-desktop
+
+## 1. Purpose
+
+Native desktop application that unifies the JEXXXUS ecosystem into a single
+window. Integrates BLXCKBOOK, BLXCKCHAT, NXT.spread, JEXXXUS | TV, JEXXXUS |
+Music, VEIL, and the JEXXXUS CLI with Clerk authentication and native
+auto-updates.
+
+## 2. Ownership
+
+Owned by the JEXXXUS desktop engineering team.
+
+## 3. Local Contracts
+
+### Brand Identity
+
+- App name: **JEXXXUS** (all caps, XXX)
+- Legal entity: **JEXXXUS, LLC** (comma before LLC)
+- Platform labels: **BLXCKBOOK**, **BLXCKCHAT**, **NXT.spread**, **JEXXXUS | TV**,
+  **JEXXXUS | Music**, **VEIL** — all uppercase as in the style guide
+- Pink accent: `#ec4899` (`text-jexxxus-pink` / `bg-jexxxus-pink`)
+- Background: `#0a0a0f` (`bg-jexxxus-bg`)
+- Surface: `#14141f` (`bg-jexxxus-surface`)
+
+### Architecture
+
+- **Stack:** Electron + electron-vite + React 19 + Tailwind CSS 4
+- **Packaging:** electron-builder (DMG/NSIS/AppImage)
+- **Auto-updates:** electron-updater from GitHub releases (`blxckbooklabs/jexxx.us-desktop`)
+- **Auth:** Clerk device flow via `https://secure.jexxx.us`
+- **Terminal:** child_process spawn of `jexxxus` CLI binary (node-pty in M2)
+
+### Process Structure
+
+```
+src/
+├── main/           # Electron main process
+│   ├── index.ts    # App entry, window creation
+│   ├── window.ts   # BrowserWindow config
+│   ├── updater.ts  # electron-updater lifecycle
+│   ├── auth.ts     # Clerk device flow (secure.jexxx.us API)
+│   ├── terminal.ts # CLI process spawn/IPC
+│   └── ipc/        # IPC handler registration
+├── preload/        # Context bridge (renderer API)
+│   ├── index.ts    # contextBridge.exposeInMainWorld
+│   └── index.d.ts  # Type declarations for renderer
+├── renderer/       # React UI
+│   ├── index.html
+│   └── src/
+│       ├── App.tsx             # Root layout
+│       ├── main.tsx            # React entry
+│       ├── index.css           # Tailwind + theme
+│       └── components/
+│           ├── Sidebar.tsx         # Platform navigation
+│           ├── UpdateIndicator.tsx # Auto-update status button
+│           ├── PlatformView.tsx    # Webview wrapper
+│           ├── TerminalPanel.tsx   # Pull-out CLI terminal
+│           └── LoginScreen.tsx     # Clerk auth gate
+└── shared/         # Constants shared between main/preload/renderer
+    └── constants.ts
+```
+
+### Auto-Update Policy
+
+- `electron-updater` checks GitHub releases on app launch + every 30 minutes
+- Renderer shows "Up to date" (green) or "Update now" (pink) in top-right
+- User clicks → download with progress bar → "Restart to update" →
+  `autoUpdater.quitAndInstall()`
+- **No manual downloads** — updates happen natively within the app
+- Publishing: `npm run build:mac` → push DMG to GitHub releases → users auto-update
+
+### Auth Flow
+
+1. App checks for stored Clerk session (cached in memory; keychain in M2)
+2. If none → LoginScreen with "Sign in with JEXXXUS" button
+3. Click → POST `/api/auth/cli/device/start` to secure.jexxx.us → get userCode
+4. Opens `secure.jexxx.us/auth/cli?code=XXX` in default browser
+5. App polls `/api/auth/cli/poll` every 2s → receives Clerk JWT on approval
+6. JWT cached → webviews load with user context
+
+### Platform Webviews
+
+Each platform loads in an Electron `<webview>` tag:
+- BLXCKBOOK → `https://blxckbook.jexxx.us`
+- BLXCKCHAT → `https://blxckchat.jexxx.us`
+- NXT.spread → `https://dxsh.nxt.jexxx.us`
+- JEXXXUS | TV → `https://tv.jexxx.us`
+- JEXXXUS | Music → `https://music.jexxx.us`
+- VEIL → `https://veil.jexxx.us`
+
+External links open in the default browser (not in-app).
+
+### CLI Terminal
+
+- Pull-out panel on the right side (toggle via sidebar terminal icon)
+- Spawns the `jexxxus` CLI binary (bundled or on PATH)
+- Streams stdout/stderr to renderer via IPC
+- Input from renderer written to stdin
+
+## 4. Work Guidance
+
+- Follow the root `AGENTS.md` for brand spelling rules (JEXXXUS, wing6, BLXCKBOOK)
+- Build: `npm run build` (typecheck + electron-vite build)
+- Dev: `npm run dev` (electron-vite dev)
+- Package: `npm run build:mac` / `build:win` / `build:linux`
+- Reference app: `hermes-desktop` (electron-vite + electron-builder pattern)
+- After changes: push to GitHub (auto-deploy via Vercel is not applicable;
+  users get updates via electron-updater from GitHub releases)
+
+## 5. Verification
+
+- `npm run typecheck` passes (node + web)
+- `npm run build` produces `out/main`, `out/preload`, `out/renderer`
+- App launches with sidebar, webview, terminal panel, and update indicator
+- Auto-updater shows "Up to date" in dev, checks GitHub in production
+
+## 6. Child DOX Index
+
+- (None)
+
+## 7. Milestones
+
+- **M1 (current):** Shell + webviews + CLI terminal + auth + auto-update
+- **M2:** Offline BLXCKBOOK bundle + TV/VEIL download caching + node-pty terminal
+- **M3:** NXT local Supabase + Music local audio + BLXCKCHAT local model integration

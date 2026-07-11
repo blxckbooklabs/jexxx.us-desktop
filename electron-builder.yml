@@ -1,0 +1,55 @@
+appId: com.jexxxus.desktop
+productName: JEXXXUS
+directories:
+  buildResources: build
+files:
+  - "!**/.vscode/*"
+  - "!src/*"
+  - "!electron.vite.config.{js,ts,mjs,cjs}"
+  - "!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml}"
+  - "!{.env,.env.*,.npmrc}"
+  - "!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}"
+asarUnpack:
+  - resources/**
+win:
+  executableName: jexxxus
+  target:
+    - nsis
+    - portable
+portable:
+  artifactName: ${name}-${version}-portable.${ext}
+nsis:
+  artifactName: ${name}-${version}-setup.${ext}
+  shortcutName: ${productName}
+  uninstallDisplayName: ${productName}
+  createDesktopShortcut: always
+  oneClick: true
+  perMachine: false
+mac:
+  artifactName: ${name}-${version}-${arch}-${os}.${ext}
+  icon: build/icon.icns
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.inherit.plist
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  notarize: true
+dmg:
+  artifactName: ${name}-${version}-${arch}.${ext}
+linux:
+  target:
+    - AppImage
+    - deb
+  maintainer: JEXXXUS, LLC
+  vendor: JEXXXUS, LLC
+  category: Utility
+  synopsis: Native desktop app for the JEXXXUS ecosystem
+  description: >-
+    JEXXXUS is a native desktop app that unifies BLXCKBOOK, BLXCKCHAT, NXT.spread,
+    JEXXXUS | TV, JEXXXUS | Music, VEIL, and the JEXXXUS CLI into one window.
+appImage:
+  artifactName: ${name}-${version}.${ext}
+npmRebuild: false
+publish:
+  provider: github
+  owner: blxckbooklabs
+  repo: jexxx.us-desktop
