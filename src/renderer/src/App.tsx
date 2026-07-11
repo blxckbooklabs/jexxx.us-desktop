@@ -49,7 +49,7 @@ export default function App() {
       {/* Main content area */}
       <div className="flex flex-1 flex-col min-w-0">
         {/* Top bar with update indicator */}
-        <div className="flex items-center justify-between h-12 px-4 border-b border-jexxxus-border bg-[#0d0d15]">
+        <div className="title-bar-drag flex items-center justify-between h-12 px-4 border-b border-jexxxus-border bg-[#0d0d15]">
           <div className="text-xs text-white/60 font-medium tracking-wide">
             {active?.label}
           </div>

@@ -7,7 +7,7 @@ interface JexxxusApi {
     onProgress: (callback: (data: unknown) => void) => void;
   };
   auth: {
-    deviceStart: (codeChallenge: string) => Promise<unknown>;
+    deviceStart: () => Promise<unknown>;
     devicePoll: (userCode: string) => Promise<unknown>;
     getSession: () => Promise<{ token: string; email: string; userId: string } | null>;
     logout: () => Promise<{ success: boolean }>;

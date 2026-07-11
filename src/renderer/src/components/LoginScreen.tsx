@@ -15,12 +15,11 @@ export default function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     setError("");
 
     try {
-      // Generate a PKCE code challenge (simplified — real PKCE would use crypto)
-      const codeChallenge = crypto.randomUUID().replace(/-/g, "");
-
-      const startResult = (await window.jexxxus.auth.deviceStart(
-        codeChallenge,
-      )) as { success: boolean; userCode?: string; error?: string };
+      const startResult = (await window.jexxxus.auth.deviceStart()) as {
+        success: boolean;
+        userCode?: string;
+        error?: string;
+      };
 
       if (!startResult.success || !startResult.userCode) {
         setError(startResult.error ?? "Failed to start auth");
@@ -48,7 +47,7 @@ export default function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           error?: string;
         };
 
-        if (pollResult.status === "approved" && pollResult.token) {
+        if (pollResult.status === "authorized" || pollResult.status === "consumed") {
           clearInterval(pollInterval);
           setPolling(false);
           onAuthenticated();
