@@ -13,6 +13,12 @@ export interface ContentBounds {
   bottom: number;
 }
 
+export interface DockSlotOrders {
+  platform: number;
+  resize: number;
+  terminal: number;
+}
+
 export function isHorizontalDock(dock: TerminalDock): boolean {
   return dock === "top" || dock === "bottom";
 }
@@ -38,68 +44,28 @@ export function nearestDock(
   )[0]?.[0] ?? "right") as TerminalDock;
 }
 
-const RESIZE_TRACK = "4px";
-
-/**
- * CSS Grid layout keeps TerminalPanel mounted at a stable grid cell while
- * dock position changes — prevents PTY respawn flicker when moving edges.
- */
-export function getDockGridStyle(
-  dock: TerminalDock,
-  size: number,
-  terminalOpen: boolean,
-): CSSProperties {
-  if (!terminalOpen) {
-    return {
-      display: "grid",
-      gridTemplateAreas: '"platform"',
-      gridTemplateColumns: "1fr",
-      gridTemplateRows: "1fr",
-      minHeight: 0,
-      minWidth: 0,
-    };
-  }
-
-  const main = `${size}px`;
-
+/** Flex `order` values — stable DOM, no remount when dock changes. */
+export function getDockSlotOrders(dock: TerminalDock): DockSlotOrders {
   switch (dock) {
     case "left":
-      return {
-        display: "grid",
-        gridTemplateAreas: '"terminal resize platform"',
-        gridTemplateColumns: `${main} ${RESIZE_TRACK} 1fr`,
-        gridTemplateRows: "1fr",
-        minHeight: 0,
-        minWidth: 0,
-      };
+      return { terminal: 0, resize: 1, platform: 2 };
     case "right":
-      return {
-        display: "grid",
-        gridTemplateAreas: '"platform resize terminal"',
-        gridTemplateColumns: `1fr ${RESIZE_TRACK} ${main}`,
-        gridTemplateRows: "1fr",
-        minHeight: 0,
-        minWidth: 0,
-      };
+      return { platform: 0, resize: 1, terminal: 2 };
     case "top":
-      return {
-        display: "grid",
-        gridTemplateAreas: '"terminal" "resize" "platform"',
-        gridTemplateRows: `${main} ${RESIZE_TRACK} 1fr`,
-        gridTemplateColumns: "1fr",
-        minHeight: 0,
-        minWidth: 0,
-      };
+      return { terminal: 0, resize: 1, platform: 2 };
     case "bottom":
-      return {
-        display: "grid",
-        gridTemplateAreas: '"platform" "resize" "terminal"',
-        gridTemplateRows: `1fr ${RESIZE_TRACK} ${main}`,
-        gridTemplateColumns: "1fr",
-        minHeight: 0,
-        minWidth: 0,
-      };
+      return { platform: 0, resize: 1, terminal: 2 };
   }
+}
+
+export function getTerminalShellStyle(
+  dock: TerminalDock,
+  size: number,
+): CSSProperties {
+  if (isHorizontalDock(dock)) {
+    return { height: size, width: "100%", flexShrink: 0 };
+  }
+  return { width: size, height: "100%", flexShrink: 0 };
 }
 
 const GUIDE_STRIP = 3;

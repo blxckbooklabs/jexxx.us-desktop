@@ -39,6 +39,15 @@ html, body, #root {
   height: 100%;
   margin: 0;
   padding: 0;
+  overflow: hidden;
+}
+
+/* Electron <webview> defaults to inline sizing — force block fill */
+webview {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  border: none;
 }
 
 body {

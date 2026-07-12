@@ -120,7 +120,7 @@ External links open in the default browser (not in-app).
 
 - **node-pty permissions:** After `npm install`, `node-pty` prebuilds (`spawn-helper`, `pty.node`) sometimes lack execute permission on macOS. `postinstall` runs `chmod +x` to fix this. If `posix_spawnp failed` errors occur, check permissions manually:
   `chmod +x node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper node_modules/node-pty/prebuilds/darwin-arm64/pty.node`
-- **Webviews:** All platforms stay mounted inside a `relative flex-1 min-h-0` container (must stay in flex flow — never `absolute inset-0` on the container itself; that regression caused the narrow-strip bug since commit `a39e4cb`). Each `PlatformView` is `absolute inset-0` within that relative parent; inactive views use `display: none`. A `ResizeObserver` on the platform area sets explicit pixel `width`/`height` on the active `<webview>` (Electron guest views ignore percentage sizing). When the CLI panel is open, webviews get `pointer-events: none` and blur on focus so keyboard input reaches xterm/Dye.
+- **Webviews:** Platform host uses `flex-1 basis-0 min-h-0` (proven `0288ecc` flex chain — never CSS Grid or `display:none` on webviews). All platforms stay mounted; inactive views use `visibility:hidden` so guest viewports keep sizing. Every `<webview>` gets explicit pixel `width`/`height` from `ResizeObserver` + `dom-ready`/`did-attach` hooks; guest pages receive injected `html,body { height:100% }` CSS. When the CLI panel is open, webviews get `pointer-events: none` and blur on focus so keyboard input reaches xterm/Dye.
 
 ## 5. Verification
 

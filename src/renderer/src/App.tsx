@@ -15,7 +15,8 @@ import {
   TERMINAL_SIZE_DEFAULT,
   isHorizontalDock,
   nearestDock,
-  getDockGridStyle,
+  getDockSlotOrders,
+  getTerminalShellStyle,
 } from "../../shared/terminal-dock";
 
 type Theme = "light" | "dark" | "system";
@@ -181,26 +182,26 @@ export default function App() {
     const area = platformAreaRef.current;
     if (!area) return;
 
-    const syncActiveWebview = () => {
-      const activeWrapper = area.querySelector(
-        `[data-platform-id="${activePlatform}"]`,
-      );
-      const webview = activeWrapper?.querySelector("webview") as
-        | (HTMLElement & { style: CSSStyleDeclaration })
-        | null;
-      if (!activeWrapper || !webview) return;
+    const syncAllWebviews = () => {
       const { width, height } = area.getBoundingClientRect();
       const w = Math.floor(width);
       const h = Math.floor(height);
-      if (w > 0 && h > 0) {
+      if (w <= 0 || h <= 0) return;
+
+      area.querySelectorAll("webview").forEach((node) => {
+        const webview = node as HTMLElement & { style: CSSStyleDeclaration };
+        webview.style.position = "absolute";
+        webview.style.top = "0";
+        webview.style.left = "0";
         webview.style.width = `${w}px`;
         webview.style.height = `${h}px`;
-      }
+        webview.style.display = "flex";
+      });
     };
 
-    syncActiveWebview();
+    syncAllWebviews();
     const observer = new ResizeObserver(() => {
-      requestAnimationFrame(syncActiveWebview);
+      requestAnimationFrame(syncAllWebviews);
     });
     observer.observe(area);
     return () => observer.disconnect();
@@ -375,17 +376,20 @@ export default function App() {
 
   const platforms = window.jexxxus.platforms.list();
   const horizontalDock = isHorizontalDock(terminalDock);
+  const slotOrders = getDockSlotOrders(terminalDock);
 
   const mainContent = (
     <div
       ref={contentAreaRef}
-      className="relative min-h-0 min-w-0 flex-1"
-      style={getDockGridStyle(terminalDock, terminalSize, terminalOpen)}
+      className="relative flex min-h-0 min-w-0 flex-1 basis-0"
+      style={{
+        flexDirection: horizontalDock ? "column" : "row",
+      }}
     >
       <div
         ref={platformAreaRef}
-        className="relative min-h-0 min-w-0 overflow-hidden"
-        style={{ gridArea: "platform" }}
+        className="relative min-h-0 min-w-0 flex-1 basis-0 overflow-hidden"
+        style={{ order: slotOrders.platform }}
       >
         {platforms.map((p) => (
           <PlatformView
@@ -402,21 +406,24 @@ export default function App() {
         <>
           <div
             onMouseDown={handleResizeMouseDown}
-            className={`transition-opacity hover:opacity-100 ${
-              horizontalDock ? "cursor-row-resize" : "cursor-col-resize"
+            className={`shrink-0 transition-opacity hover:opacity-100 ${
+              horizontalDock
+                ? "h-1 w-full cursor-row-resize"
+                : "h-full w-1 cursor-col-resize"
             } ${isDockDragging ? "opacity-40" : "opacity-70"}`}
             style={{
-              gridArea: "resize",
+              order: slotOrders.resize,
               background: "var(--border-color)",
             }}
           >
             <div className="vhs-rainbow-strip h-full w-full opacity-60" />
           </div>
           <div
-            className="min-h-0 min-w-0 overflow-hidden"
+            className="min-h-0 min-w-0 shrink-0 overflow-hidden"
             style={{
-              gridArea: "terminal",
+              order: slotOrders.terminal,
               background: "var(--bg-primary)",
+              ...getTerminalShellStyle(terminalDock, terminalSize),
             }}
           >
             <TerminalPanel
@@ -451,7 +458,7 @@ export default function App() {
         terminalOpen={terminalOpen}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 basis-0 flex-col">
         <div
           className="title-bar-drag relative flex h-12 items-center justify-between border-b px-4"
           style={{
