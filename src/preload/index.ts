@@ -36,6 +36,23 @@ const api = {
         running: boolean;
         pid: number | null;
       }>,
+    getCliInfo: () =>
+      ipcRenderer.invoke("terminal:get-cli-info") as Promise<{
+        source: "bundled" | "dev" | "global" | "missing";
+        bundled: boolean;
+        bundledPath: string;
+        globalInstalled: boolean;
+        globalPath: string | null;
+        scriptPath: string | null;
+        label: string;
+      }>,
+    installGlobal: () =>
+      ipcRenderer.invoke("terminal:install-global") as Promise<{
+        success: boolean;
+        error?: string;
+        needsNode?: boolean;
+        globalPath?: string | null;
+      }>,
     write: (data: string) => ipcRenderer.send("terminal:write", data),
     kill: () => ipcRenderer.invoke("terminal:kill"),
     focus: () => ipcRenderer.invoke("terminal:focus"),

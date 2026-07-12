@@ -1,8 +1,9 @@
-import { ipcMain, BrowserWindow } from "electron";
+import { ipcMain, BrowserWindow, app } from "electron";
 import { spawn as ptySpawn } from "node-pty";
 import { execSync } from "node:child_process";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 
 let ptyProcess: ReturnType<typeof ptySpawn> | null = null;
 let mainWindow: BrowserWindow | null = null;
@@ -10,6 +11,18 @@ let terminalInputActive = false;
 let pendingResize: { cols: number; rows: number } | null = null;
 let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 let lastAppliedResize: { cols: number; rows: number } | null = null;
+
+export type CliSource = "bundled" | "dev" | "global" | "missing";
+
+export interface CliInfo {
+  source: CliSource;
+  bundled: boolean;
+  bundledPath: string;
+  globalInstalled: boolean;
+  globalPath: string | null;
+  scriptPath: string | null;
+  label: string;
+}
 
 function sendToRenderer(channel: string, ...args: unknown[]): boolean {
   const win = mainWindow;
@@ -28,7 +41,6 @@ function sendToRenderer(channel: string, ...args: unknown[]): boolean {
   }
 }
 
-/** Kill PTY and clear resize state — safe to call multiple times */
 export function disposeTerminal(): void {
   if (ptyProcess) {
     try {
@@ -63,95 +75,198 @@ export function isTerminalInputActive(): boolean {
   return terminalInputActive;
 }
 
-/** Find the node binary — node-pty requires a real binary, not a shebang script */
-function findNodeBinary(): string {
+function getExpandedPath(): string {
+  const home = homedir();
+  const extras = [
+    "/usr/local/bin",
+    "/opt/homebrew/bin",
+    "/usr/bin",
+    "/bin",
+    join(home, ".nvm", "current", "bin"),
+    join(home, ".local", "bin"),
+    process.platform === "win32"
+      ? join(process.env.APPDATA ?? "", "npm")
+      : join(home, ".npm-global", "bin"),
+  ];
+  return [...extras, process.env.PATH ?? ""].filter(Boolean).join(
+    process.platform === "win32" ? ";" : ":",
+  );
+}
+
+function shellEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, PATH: getExpandedPath() };
+}
+
+function which(binary: string): string | null {
   try {
-    return execSync("which node 2>/dev/null", { encoding: "utf8" }).trim();
+    const cmd =
+      process.platform === "win32"
+        ? `where ${binary}`
+        : `which ${binary} 2>/dev/null`;
+    const result = execSync(cmd, {
+      encoding: "utf8",
+      env: shellEnv(),
+    }).trim();
+    if (!result) return null;
+    return result.split(/\r?\n/)[0]?.trim() || null;
   } catch {
-    return "node";
+    return null;
   }
 }
 
-/** Find the jexxxus CLI script — bundled, sibling, or global */
-function findCliBinary(): { cmd: string; args: string[]; label: string } {
-  const nodeBin = findNodeBinary();
+function bundledCliPath(): string {
+  return join(process.resourcesPath ?? "", "jexxxus-cli", "dist", "index.js");
+}
 
-  // 1. Check bundled location (resources/jexxxus-cli/dist/index.js)
-  const bundled = join(
-    process.resourcesPath ?? "",
-    "jexxxus-cli",
-    "dist",
-    "index.js",
-  );
+function devCliPath(): string {
+  return join(__dirname, "..", "..", "..", "jexxx.us-cli", "dist", "index.js");
+}
+
+function findNodeBinary(): string {
+  if (app.isPackaged) {
+    return process.execPath;
+  }
+  return which("node") ?? "node";
+}
+
+function usesElectronAsNode(): boolean {
+  return app.isPackaged;
+}
+
+interface CliBinary {
+  cmd: string;
+  args: string[];
+  label: string;
+  source: CliSource;
+  scriptPath: string;
+  electronAsNode: boolean;
+}
+
+function resolveCliBinary(): CliBinary | null {
+  const bundled = bundledCliPath();
   if (existsSync(bundled)) {
-    return { cmd: nodeBin, args: [bundled], label: bundled };
+    return {
+      cmd: findNodeBinary(),
+      args: [bundled],
+      label: "bundled",
+      source: "bundled",
+      scriptPath: bundled,
+      electronAsNode: usesElectronAsNode(),
+    };
   }
 
-  // 2. Check local dev sibling repo (3 levels up from out/main/)
-  const devCli = join(
-    __dirname,
-    "..",
-    "..",
-    "..",
-    "jexxx.us-cli",
-    "dist",
-    "index.js",
-  );
+  const devCli = devCliPath();
   if (existsSync(devCli)) {
-    return { cmd: nodeBin, args: [devCli], label: `dev: ${devCli}` };
+    return {
+      cmd: findNodeBinary(),
+      args: [devCli],
+      label: `dev: ${devCli}`,
+      source: "dev",
+      scriptPath: devCli,
+      electronAsNode: false,
+    };
   }
 
-  // 3. Check global install via which, spawn via node (shebang scripts fail in node-pty)
-  try {
-    const p = execSync("which jexxxus 2>/dev/null", {
-      encoding: "utf8",
-    }).trim();
-    if (p) {
-      return { cmd: nodeBin, args: [p], label: `global: ${p}` };
-    }
-  } catch {}
+  const globalPath = which("jexxxus");
+  if (globalPath) {
+    return {
+      cmd: findNodeBinary(),
+      args: [globalPath],
+      label: `global: ${globalPath}`,
+      source: "global",
+      scriptPath: globalPath,
+      electronAsNode: usesElectronAsNode(),
+    };
+  }
 
-  // 4. Fallback — try npx
+  return null;
+}
+
+export function getCliInfo(): CliInfo {
+  const resolved = resolveCliBinary();
+  const bundledPath = bundledCliPath();
+  const globalPath = which("jexxxus");
+
   return {
-    cmd: nodeBin,
-    args: [
-      join(__dirname, "..", "..", "..", "jexxx.us-cli", "dist", "index.js"),
-    ],
-    label: "npx jexxxus (fallback)",
+    source: resolved?.source ?? "missing",
+    bundled: existsSync(bundledPath),
+    bundledPath,
+    globalInstalled: globalPath !== null,
+    globalPath,
+    scriptPath: resolved?.scriptPath ?? null,
+    label: resolved?.label ?? "not found",
   };
+}
+
+function ptyEnv(electronAsNode: boolean): Record<string, string> {
+  const env: Record<string, string> = {
+    ...process.env,
+    PATH: getExpandedPath(),
+    FORCE_COLOR: "1",
+    TERM: "xterm-256color",
+  };
+  if (electronAsNode) {
+    env.ELECTRON_RUN_AS_NODE = "1";
+  }
+  return env;
 }
 
 function startPty(): {
   success: boolean;
   pid?: number;
   label?: string;
+  source?: CliSource;
   reused?: boolean;
   error?: string;
+  cliInfo?: CliInfo;
 } {
   if (ptyProcess) {
-    return { success: true, pid: ptyProcess.pid, reused: true };
+    const info = getCliInfo();
+    return {
+      success: true,
+      pid: ptyProcess.pid,
+      reused: true,
+      source: info.source,
+      label: info.label,
+    };
   }
 
   if (!mainWindow || mainWindow.isDestroyed()) {
     return { success: false, error: "Window not available" };
   }
 
-  const { cmd, args, label } = findCliBinary();
+  const cli = resolveCliBinary();
+  const cliInfo = getCliInfo();
+
+  if (!cli) {
+    return {
+      success: false,
+      error: "JEXXXUS CLI not found",
+      cliInfo,
+      source: "missing",
+    };
+  }
 
   try {
-    ptyProcess = ptySpawn(cmd, args, {
+    ptyProcess = ptySpawn(cli.cmd, cli.args, {
       name: "xterm-256color",
       cols: 120,
       rows: 40,
-      cwd: process.env.HOME,
-      env: {
-        ...process.env,
-        FORCE_COLOR: "1",
-        TERM: "xterm-256color",
-      } as Record<string, string>,
+      cwd: process.env.HOME ?? homedir(),
+      env: ptyEnv(cli.electronAsNode),
     });
 
-    sendToRenderer("terminal:data", `\r\n[JEXXXUS CLI] ${label}\r\n\r\n`);
+    const sourceLabel =
+      cli.source === "bundled"
+        ? "bundled with JEXXXUS"
+        : cli.source === "global"
+          ? "system install"
+          : cli.label;
+
+    sendToRenderer(
+      "terminal:data",
+      `\r\n[JEXXXUS CLI] ${sourceLabel}\r\n\r\n`,
+    );
 
     ptyProcess.onData((data: string) => {
       if (!sendToRenderer("terminal:data", data)) {
@@ -160,7 +275,7 @@ function startPty(): {
     });
 
     ptyProcess.onExit(({ exitCode }: { exitCode: number }) => {
-      sendToRenderer("terminal:exit", { code: exitCode });
+      sendToRenderer("terminal:exit", { code: exitCode, cliInfo: getCliInfo() });
       sendToRenderer(
         "terminal:data",
         `\r\n[CLI exited with code ${exitCode}]\r\n`,
@@ -168,9 +283,15 @@ function startPty(): {
       ptyProcess = null;
     });
 
-    return { success: true, pid: ptyProcess.pid, label };
+    return {
+      success: true,
+      pid: ptyProcess.pid,
+      label: cli.label,
+      source: cli.source,
+      cliInfo,
+    };
   } catch (err) {
-    return { success: false, error: String(err) };
+    return { success: false, error: String(err), cliInfo };
   }
 }
 
@@ -181,8 +302,51 @@ ipcMain.handle("terminal:is-running", () => ({
   pid: ptyProcess?.pid ?? null,
 }));
 
-// Fire-and-forget writes — invoke per keystroke adds async latency that
-// breaks blessed TUI key capture in the embedded xterm panel.
+ipcMain.handle("terminal:get-cli-info", () => getCliInfo());
+
+ipcMain.handle("terminal:install-global", async () => {
+  const bundledDir = join(process.resourcesPath ?? "", "jexxxus-cli");
+  if (!existsSync(join(bundledDir, "dist", "index.js"))) {
+    const devDir = join(__dirname, "..", "..", "..", "jexxx.us-cli");
+    if (!existsSync(join(devDir, "dist", "index.js"))) {
+      return {
+        success: false,
+        error: "Bundled CLI not found in this install",
+      };
+    }
+  }
+
+  const installDir = existsSync(join(bundledDir, "package.json"))
+    ? bundledDir
+    : join(__dirname, "..", "..", "..", "jexxx.us-cli");
+
+  const npm = which("npm");
+  if (!npm) {
+    return {
+      success: false,
+      error:
+        "npm not found. Install Node.js from https://nodejs.org, then try again.",
+      needsNode: true,
+    };
+  }
+
+  try {
+    execSync(`"${npm}" install -g "${installDir}"`, {
+      encoding: "utf8",
+      env: shellEnv(),
+      timeout: 180_000,
+      stdio: "pipe",
+    });
+    return { success: true, globalPath: which("jexxxus") };
+  } catch (err) {
+    const message =
+      err instanceof Error && "stderr" in err
+        ? String((err as { stderr?: Buffer }).stderr ?? err.message)
+        : String(err);
+    return { success: false, error: message.trim() || String(err) };
+  }
+});
+
 ipcMain.on("terminal:write", (_event, data: string) => {
   if (ptyProcess) {
     ptyProcess.write(data);

@@ -1,6 +1,7 @@
 node_modules/
 out/
 dist/
+resources/jexxxus-cli/
 build/icon.iconset/
 *.log
 .DS_Store

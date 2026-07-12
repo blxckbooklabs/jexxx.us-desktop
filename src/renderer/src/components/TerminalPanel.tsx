@@ -13,6 +13,8 @@ interface TerminalPanelProps {
   onDockDragStart: () => void;
 }
 
+type CliInfo = Awaited<ReturnType<typeof window.jexxxus.terminal.getCliInfo>>;
+
 function blurWebviews(): void {
   document.querySelectorAll("webview").forEach((wv) => {
     (wv as HTMLElement).blur();
@@ -73,8 +75,18 @@ export default function TerminalPanel({
   const spawnedRef = useRef(false);
   const openRef = useRef(open);
   const [running, setRunning] = useState(false);
+  const [cliInfo, setCliInfo] = useState<CliInfo | null>(null);
+  const [showInstallOffer, setShowInstallOffer] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [installError, setInstallError] = useState<string | null>(null);
 
   openRef.current = open;
+
+  const refreshCliInfo = useCallback(async () => {
+    const info = await window.jexxxus.terminal.getCliInfo();
+    setCliInfo(info);
+    return info;
+  }, []);
 
   const focusTerminal = useCallback(() => {
     blurWebviews();
@@ -156,24 +168,44 @@ export default function TerminalPanel({
     [fitTerminal, focusTerminal, open],
   );
 
+  const handleSpawnFailure = useCallback(
+    async (error?: string) => {
+      setRunning(false);
+      setShowInstallOffer(true);
+      const info = await refreshCliInfo();
+      termRef.current?.write(
+        `\r\n\x1b[31mFailed to start JEXXXUS | CLI:\x1b[0m ${error ?? "unknown error"}\r\n`,
+      );
+      if (!info.globalInstalled) {
+        termRef.current?.write(
+          "\r\n\x1b[33mInstall JEXXXUS | CLI to your system terminal using the button above.\x1b[0m\r\n",
+        );
+      }
+    },
+    [refreshCliInfo],
+  );
+
   const ensureSpawned = useCallback(async () => {
     const status = await window.jexxxus.terminal.isRunning();
     if (status.running) {
       setRunning(true);
+      setShowInstallOffer(false);
+      await refreshCliInfo();
       return;
     }
     if (spawnedRef.current) return;
 
     const result = await window.jexxxus.terminal.spawn();
     spawnedRef.current = true;
+    await refreshCliInfo();
+
     if (result.success) {
       setRunning(true);
+      setShowInstallOffer(false);
     } else {
-      termRef.current?.write(
-        `\r\n\x1b[31mFailed to start CLI:\x1b[0m ${result.error}\r\n`,
-      );
+      await handleSpawnFailure(result.error);
     }
-  }, []);
+  }, [handleSpawnFailure, refreshCliInfo]);
 
   useEffect(() => {
     const term = new Terminal({
@@ -218,10 +250,16 @@ export default function TerminalPanel({
     });
 
     const disposeExit = window.jexxxus.terminal.onExit(
-      ({ code }: { code: number | null }) => {
+      async ({ code }: { code: number | null }) => {
         setRunning(false);
         spawnedRef.current = false;
         term.write(`\r\n[CLI exited with code ${code}]\r\n`);
+        if (code !== 0 && code !== null) {
+          const info = await refreshCliInfo();
+          if (!info.globalInstalled || info.source === "missing") {
+            setShowInstallOffer(true);
+          }
+        }
       },
     );
 
@@ -238,6 +276,8 @@ export default function TerminalPanel({
       observer.observe(container);
       container.addEventListener("mousedown", focusTerminal);
     }
+
+    void refreshCliInfo();
 
     return () => {
       layoutSyncTokenRef.current += 1;
@@ -256,7 +296,7 @@ export default function TerminalPanel({
       lastAppliedSizeRef.current = { cols: 0, rows: 0 };
       spawnedRef.current = false;
     };
-  }, [focusTerminal, scheduleFit]);
+  }, [focusTerminal, refreshCliInfo, scheduleFit]);
 
   useEffect(() => {
     if (!open) return;
@@ -283,18 +323,48 @@ export default function TerminalPanel({
   const handleRestart = async () => {
     setRunning(false);
     spawnedRef.current = false;
+    setShowInstallOffer(false);
+    setInstallError(null);
     await window.jexxxus.terminal.kill();
     const result = await window.jexxxus.terminal.spawn();
     spawnedRef.current = true;
+    await refreshCliInfo();
     if (result.success) {
       setRunning(true);
       await syncLayout({ focus: true, force: true });
     } else {
+      await handleSpawnFailure(result.error);
+    }
+  };
+
+  const handleInstallGlobal = async () => {
+    setInstalling(true);
+    setInstallError(null);
+    const result = await window.jexxxus.terminal.installGlobal();
+    setInstalling(false);
+
+    if (result.success) {
       termRef.current?.write(
-        `\r\n\x1b[31mFailed to restart CLI:\x1b[0m ${result.error}\r\n`,
+        "\r\n\x1b[32mJEXXXUS | CLI installed to your system terminal.\x1b[0m Restarting…\r\n",
+      );
+      setShowInstallOffer(false);
+      await handleRestart();
+      return;
+    }
+
+    setInstallError(result.error ?? "Install failed");
+    if (result.needsNode) {
+      termRef.current?.write(
+        `\r\n\x1b[31m${result.error}\x1b[0m\r\n`,
       );
     }
   };
+
+  const cliStatusLabel = cliInfo?.globalInstalled
+    ? "System CLI detected"
+    : cliInfo?.bundled
+      ? "Using bundled CLI"
+      : "CLI not available";
 
   return (
     <div
@@ -307,27 +377,40 @@ export default function TerminalPanel({
         style={{ borderColor: "var(--border-color)" }}
         onMouseDown={handleHeaderMouseDown}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <span
-            className="font-extended text-xs"
+            className="shrink-0 font-extended text-xs"
             style={{ color: "var(--text-muted)" }}
           >
             JEXXXUS CLI
           </span>
           {running && (
-            <span className="flex items-center gap-1 text-[10px] text-green-400/60">
+            <span className="flex shrink-0 items-center gap-1 text-[10px] text-green-400/60">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-green-400" />
               live
             </span>
           )}
           <span
-            className="text-[10px] capitalize"
+            className="hidden truncate text-[10px] sm:inline"
             style={{ color: "var(--text-faint)" }}
+            title={cliInfo?.globalPath ?? cliInfo?.label}
           >
-            drag header to reposition · /reset clears session
+            {cliStatusLabel}
+            {cliInfo?.globalPath ? ` · ${cliInfo.globalPath}` : ""}
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
+          {showInstallOffer && !cliInfo?.globalInstalled && (
+            <button
+              type="button"
+              disabled={installing}
+              onClick={() => void handleInstallGlobal()}
+              className="cursor-pointer rounded-full bg-jexxxus-pink/15 px-2.5 py-1 text-[10px] text-jexxxus-pink transition-colors hover:bg-jexxxus-pink/25 disabled:opacity-50"
+              title="Install jexxxus globally so it works in Terminal.app and iTerm"
+            >
+              {installing ? "Installing…" : "Install JEXXXUS | CLI"}
+            </button>
+          )}
           <div
             className="flex items-center gap-0.5 rounded-full p-0.5"
             style={{ background: "var(--bg-inset)" }}
@@ -360,6 +443,15 @@ export default function TerminalPanel({
           )}
         </div>
       </div>
+
+      {installError && (
+        <div
+          className="relative z-20 shrink-0 border-b px-3 py-1.5 text-[10px] text-red-400/90"
+          style={{ borderColor: "var(--border-color)" }}
+        >
+          {installError}
+        </div>
+      )}
 
       <div
         ref={terminalContainerRef}

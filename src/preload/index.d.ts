@@ -30,8 +30,30 @@ interface JexxxusApi {
       pid?: number;
       reused?: boolean;
       error?: string;
+      source?: "bundled" | "dev" | "global" | "missing";
+      cliInfo?: {
+        source: "bundled" | "dev" | "global" | "missing";
+        bundled: boolean;
+        globalInstalled: boolean;
+        globalPath: string | null;
+      };
     }>;
     isRunning: () => Promise<{ running: boolean; pid: number | null }>;
+    getCliInfo: () => Promise<{
+      source: "bundled" | "dev" | "global" | "missing";
+      bundled: boolean;
+      bundledPath: string;
+      globalInstalled: boolean;
+      globalPath: string | null;
+      scriptPath: string | null;
+      label: string;
+    }>;
+    installGlobal: () => Promise<{
+      success: boolean;
+      error?: string;
+      needsNode?: boolean;
+      globalPath?: string | null;
+    }>;
     write: (data: string) => void;
     kill: () => Promise<{ success: boolean }>;
     focus: () => Promise<{ success: boolean }>;

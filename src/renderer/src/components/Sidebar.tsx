@@ -65,15 +65,16 @@ function platformToNavItem(
 
 const DEFAULT_MAIN_ITEMS: NavItem[] = MAIN_PLATFORMS.map(platformToNavItem);
 
-/** Bottom dock default (top → bottom): Law, Docs, CLI */
+/** Bottom dock default (top → bottom): CLI, Docs, Law */
 const DEFAULT_BOTTOM_ITEMS: NavItem[] = [
-  ...UTILITY_PLATFORMS.map(platformToNavItem),
   {
     id: "terminal",
     label: "JEXXXUS | CLI",
     icon: Icons.terminal,
     kind: "terminal",
   },
+  ...UTILITY_PLATFORMS.filter((p) => p.id === "docs").map(platformToNavItem),
+  ...UTILITY_PLATFORMS.filter((p) => p.id === "law").map(platformToNavItem),
 ];
 
 const MAIN_ORDER_KEY = "jexxxus-desktop-sidebar-order";

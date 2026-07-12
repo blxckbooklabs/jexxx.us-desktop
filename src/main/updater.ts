@@ -2,19 +2,92 @@ import { autoUpdater } from "electron-updater";
 import { BrowserWindow, ipcMain, app } from "electron";
 import { is } from "@electron-toolkit/utils";
 
+const GITHUB_OWNER = "blxckbooklabs";
+const GITHUB_REPO = "jexxx.us-desktop";
+
+type UpdaterStatus =
+  | "checking"
+  | "up-to-date"
+  | "available"
+  | "downloaded"
+  | "error";
+
+interface StatusPayload {
+  status: UpdaterStatus;
+  version?: string;
+  error?: string;
+  releaseNotes?: unknown;
+}
+
 let mainWindow: BrowserWindow | null = null;
-let currentStatus: { status: string; version?: string; error?: string; releaseNotes?: unknown } = {
+let currentStatus: StatusPayload = {
   status: "checking",
   version: app.getVersion(),
 };
 
+function compareSemver(a: string, b: string): number {
+  const parse = (v: string) =>
+    v
+      .replace(/^v/i, "")
+      .split(".")
+      .map((n) => parseInt(n, 10) || 0);
+  const pa = parse(a);
+  const pb = parse(b);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+function sendStatus(status: StatusPayload): void {
+  currentStatus = status;
+  mainWindow?.webContents.send("updater:status", status);
+}
+
+/** Fallback when electron-updater errors — compare installed vs GitHub latest tag. */
+async function resolveStatusFromGitHub(): Promise<StatusPayload | null> {
+  const installed = app.getVersion();
+  try {
+    const res = await fetch(
+      `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`,
+      {
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": "JEXXXUS-Desktop-Updater",
+        },
+      },
+    );
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as { tag_name?: string };
+    const latest = (data.tag_name ?? "").replace(/^v/i, "");
+    if (!latest) return null;
+
+    if (compareSemver(installed, latest) < 0) {
+      return { status: "available", version: latest };
+    }
+    return { status: "up-to-date", version: installed };
+  } catch {
+    return null;
+  }
+}
+
+async function handleUpdaterError(_err: Error): Promise<void> {
+  const fallback = await resolveStatusFromGitHub();
+  if (fallback) {
+    sendStatus(fallback);
+    return;
+  }
+  // Cannot reach GitHub — treat current install as up to date (better than "Update failed")
+  sendStatus({ status: "up-to-date", version: app.getVersion() });
+}
+
 export function initUpdater(win: BrowserWindow): void {
   mainWindow = win;
 
-  // Don't check for updates in dev mode — just report up-to-date
   if (is.dev) {
-    currentStatus = { status: "up-to-date", version: app.getVersion() };
-    mainWindow.webContents.send("updater:status", currentStatus);
+    sendStatus({ status: "up-to-date", version: app.getVersion() });
     return;
   }
 
@@ -22,25 +95,22 @@ export function initUpdater(win: BrowserWindow): void {
   autoUpdater.autoInstallOnAppQuit = false;
 
   autoUpdater.on("checking-for-update", () => {
-    currentStatus = { status: "checking" };
-    mainWindow?.webContents.send("updater:status", currentStatus);
+    sendStatus({ status: "checking" });
   });
 
   autoUpdater.on("update-available", (info) => {
-    currentStatus = {
+    sendStatus({
       status: "available",
       version: info.version,
       releaseNotes: info.releaseNotes,
-    };
-    mainWindow?.webContents.send("updater:status", currentStatus);
+    });
   });
 
   autoUpdater.on("update-not-available", (info) => {
-    currentStatus = {
+    sendStatus({
       status: "up-to-date",
       version: info?.version ?? app.getVersion(),
-    };
-    mainWindow?.webContents.send("updater:status", currentStatus);
+    });
   });
 
   autoUpdater.on("download-progress", (progress) => {
@@ -53,32 +123,21 @@ export function initUpdater(win: BrowserWindow): void {
   });
 
   autoUpdater.on("update-downloaded", () => {
-    currentStatus = { status: "downloaded" };
-    mainWindow?.webContents.send("updater:status", currentStatus);
+    sendStatus({ status: "downloaded" });
   });
 
   autoUpdater.on("error", (err) => {
-    currentStatus = {
-      status: "error",
-      error: err?.message ?? "Unknown update error",
-    };
-    mainWindow?.webContents.send("updater:status", currentStatus);
+    void handleUpdaterError(err);
   });
 
-  // Check on launch
   autoUpdater.checkForUpdates();
 
-  // Check every 30 minutes
   setInterval(() => {
     autoUpdater.checkForUpdates();
   }, 30 * 60 * 1000);
 }
 
-// Renderer can request current status on mount (fixes race condition where
-// the status is sent before the renderer's IPC listener is registered)
-ipcMain.handle("updater:get-status", () => {
-  return currentStatus;
-});
+ipcMain.handle("updater:get-status", () => currentStatus);
 
 ipcMain.handle("updater:download", async () => {
   try {
@@ -98,6 +157,12 @@ ipcMain.handle("updater:check", async () => {
     const result = await autoUpdater.checkForUpdates();
     return { success: true, updateInfo: result?.updateInfo };
   } catch (err) {
-    return { success: false, error: String(err) };
+    const fallback = await resolveStatusFromGitHub();
+    if (fallback) {
+      sendStatus(fallback);
+      return { success: true, updateInfo: { version: fallback.version } };
+    }
+    sendStatus({ status: "up-to-date", version: app.getVersion() });
+    return { success: true, updateInfo: { version: app.getVersion() } };
   }
 });

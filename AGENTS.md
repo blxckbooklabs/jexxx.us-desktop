@@ -30,8 +30,14 @@ Owned by the JEXXXUS desktop engineering team.
 - **Packaging:** electron-builder (DMG/NSIS/AppImage)
 - **Auto-updates:** electron-updater from GitHub releases (`blxckbooklabs/jexxx.us-desktop`)
 - **Auth:** Clerk device flow via `https://secure.jexxx.us`
-- **Terminal:** node-pty spawn of `jexxxus` CLI binary (via `node` cmd + script path)
+- **Terminal:** node-pty spawn of bundled `jexxxus` CLI (`resources/jexxxus-cli` →
+  `extraResources/jexxxus-cli` at runtime). Packaged builds use
+  `ELECTRON_RUN_AS_NODE=1` on `process.execPath` so the TUI works without a
+  system Node install. Falls back to global `jexxxus` when bundled CLI is absent
+  (dev). TUI offers **Install JEXXXUS | CLI** (`npm install -g`) when spawn fails
+  and no global CLI is detected.
   - **Gotcha:** node-pty's `spawn-helper` binary needs `+x` after `npm install` (fixed in `postinstall`)
+  - **Build:** `npm run bundle:cli` stages sibling `jexxx.us-cli` before packaging
 
 ### Process Structure
 
@@ -71,7 +77,9 @@ src/
 ### Auto-Update Policy
 
 - `electron-updater` checks GitHub releases on app launch + every 30 minutes
-- Renderer shows "Up to date" (green) or "Update now" (pink) in top-right
+- Renderer shows "Up to date" (green) or "Update now" (pink) in top-right. On
+  `electron-updater` errors, main process falls back to GitHub Releases API
+  semver compare; if installed ≥ latest tag, shows "Up to date" (not "Update failed")
 - User clicks → download with progress bar → "Restart to update" →
   `autoUpdater.quitAndInstall()`
 - **No manual downloads** — updates happen natively within the app
@@ -108,19 +116,19 @@ webviews always exist even when preload is stale in dev.
 **Main sidebar (top):**
 
 - BLXCKBOOK → `https://dxsh.blxckbook.jexxx.us`
-- BLXCKCHAT → `https://blxckchat.jexxx.us/chat`
 - NXT.spread → `https://dxsh.nxt.jexxx.us`
+- BLXCKCHAT → `https://blxckchat.jexxx.us/chat`
 - JEXXXUS | TV → `https://tv.jexxx.us`
-- JEXXXUS | Music → `https://music.jexxx.us`
 - VEIL → `https://veil.jexxx.us`
+- JEXXXUS | Music → `https://music.jexxx.us`
 
-**Bottom sidebar (Law, Docs, CLI — all reorderable):**
+**Bottom sidebar (CLI, Docs, Law — all reorderable):**
 
-- JEXXXUS | Law → `https://law.jexxx.us` (favicon from `law.jexxx.us`)
-- JEXXXUS | Docs → `https://docs.jexxx.us` (favicon from `docs.jexxx.us`)
 - JEXXXUS | CLI terminal icon (hover label `JEXXXUS | CLI`; same panel toggle as before)
+- JEXXXUS | Docs → `https://docs.jexxx.us` (favicon from `docs.jexxx.us`)
+- JEXXXUS | Law → `https://law.jexxx.us` (favicon from `law.jexxx.us`)
 
-Default bottom order (top → bottom): Law, Docs, CLI. Drag any icon ~4px to
+Default bottom order (top → bottom): CLI, Docs, Law. Drag any icon ~4px to
 reorder within its pane; order persists in `jexxxus-desktop-sidebar-bottom-order`
 (main platforms use `jexxxus-desktop-sidebar-order`). Pointer-based reorder
 (Electron HTML5 drag is unreliable). While dragging, a thin VHS rainbow insert

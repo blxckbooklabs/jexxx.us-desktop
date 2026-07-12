@@ -13,22 +13,39 @@ jobs:
   build-mac:
     runs-on: macos-latest
     steps:
-      - name: Checkout
+      - name: Checkout desktop
         uses: actions/checkout@v4
+        with:
+          path: jexxx.us-desktop
+
+      - name: Checkout CLI
+        uses: actions/checkout@v4
+        with:
+          repository: blxckbooklabs/jexxx.us-cli
+          path: jexxx.us-cli
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: jexxx.us-desktop/package-lock.json
 
       - name: Install dependencies
+        working-directory: jexxx.us-desktop
         run: npm ci
 
-      - name: Typecheck and build
-        run: npm run build
+      - name: Bundle CLI + build desktop
+        working-directory: jexxx.us-desktop
+        env:
+          CLI_SRC: ${{ github.workspace }}/jexxx.us-cli
+        run: |
+          npm run bundle:cli
+          npm run build
 
       - name: Package macOS (Intel + Apple Silicon)
+        working-directory: jexxx.us-desktop
         run: |
           npx electron-builder --mac dmg zip --x64 --arm64 --publish never
           npx electron-builder --mac pkg --arm64 --publish never
@@ -41,30 +58,47 @@ jobs:
         with:
           name: macos
           path: |
-            dist/JEXXXUS-*
-            dist/latest-mac.yml
-            dist/*.blockmap
+            jexxx.us-desktop/dist/JEXXXUS-*
+            jexxx.us-desktop/dist/latest-mac.yml
+            jexxx.us-desktop/dist/*.blockmap
           if-no-files-found: error
 
   build-windows:
     runs-on: windows-latest
     steps:
-      - name: Checkout
+      - name: Checkout desktop
         uses: actions/checkout@v4
+        with:
+          path: jexxx.us-desktop
+
+      - name: Checkout CLI
+        uses: actions/checkout@v4
+        with:
+          repository: blxckbooklabs/jexxx.us-cli
+          path: jexxx.us-cli
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: jexxx.us-desktop/package-lock.json
 
       - name: Install dependencies
+        working-directory: jexxx.us-desktop
         run: npm ci
 
-      - name: Typecheck and build
-        run: npm run build
+      - name: Bundle CLI + build desktop
+        working-directory: jexxx.us-desktop
+        env:
+          CLI_SRC: ${{ github.workspace }}/jexxx.us-cli
+        run: |
+          npm run bundle:cli
+          npm run build
 
       - name: Package Windows
+        working-directory: jexxx.us-desktop
         run: npx electron-builder --win nsis portable --x64 --arm64 --publish never
 
       - name: Upload Windows artifacts
@@ -72,30 +106,47 @@ jobs:
         with:
           name: windows
           path: |
-            dist/JEXXXUS-*
-            dist/latest.yml
-            dist/*.blockmap
+            jexxx.us-desktop/dist/JEXXXUS-*
+            jexxx.us-desktop/dist/latest.yml
+            jexxx.us-desktop/dist/*.blockmap
           if-no-files-found: error
 
   build-linux:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout desktop
         uses: actions/checkout@v4
+        with:
+          path: jexxx.us-desktop
+
+      - name: Checkout CLI
+        uses: actions/checkout@v4
+        with:
+          repository: blxckbooklabs/jexxx.us-cli
+          path: jexxx.us-cli
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: jexxx.us-desktop/package-lock.json
 
       - name: Install dependencies
+        working-directory: jexxx.us-desktop
         run: npm ci
 
-      - name: Typecheck and build
-        run: npm run build
+      - name: Bundle CLI + build desktop
+        working-directory: jexxx.us-desktop
+        env:
+          CLI_SRC: ${{ github.workspace }}/jexxx.us-cli
+        run: |
+          npm run bundle:cli
+          npm run build
 
       - name: Package Linux
+        working-directory: jexxx.us-desktop
         run: npx electron-builder --linux AppImage deb --x64 --arm64 --publish never
 
       - name: Upload Linux artifacts
@@ -103,9 +154,9 @@ jobs:
         with:
           name: linux
           path: |
-            dist/JEXXXUS-*
-            dist/latest-linux.yml
-            dist/*.blockmap
+            jexxx.us-desktop/dist/JEXXXUS-*
+            jexxx.us-desktop/dist/latest-linux.yml
+            jexxx.us-desktop/dist/*.blockmap
           if-no-files-found: error
 
   publish:

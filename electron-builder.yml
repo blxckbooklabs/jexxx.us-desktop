@@ -15,6 +15,11 @@ asarUnpack:
   - resources/**
   - node_modules/node-pty/build/Release/*.node
   - node_modules/node-pty/prebuilds/**/*
+extraResources:
+  - from: resources/jexxxus-cli
+    to: jexxxus-cli
+    filter:
+      - "**/*"
 mac:
   category: public.app-category.productivity
   icon: icon.icns
