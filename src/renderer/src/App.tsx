@@ -48,6 +48,7 @@ function loadTerminalSize(): number {
 export default function App() {
   const [activePlatform, setActivePlatform] = useState<string>("blxckbook");
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const [terminalMounted, setTerminalMounted] = useState(false);
   const [terminalDock, setTerminalDock] = useState<TerminalDock>(loadTerminalDock);
   const [terminalSize, setTerminalSize] = useState(loadTerminalSize);
   const [dockPreview, setDockPreview] = useState<TerminalDock | null>(null);
@@ -128,6 +129,24 @@ export default function App() {
         setAuthenticated(true);
       }
       setAuthChecking(false);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!authenticated) {
+      setTerminalOpen(false);
+      setTerminalMounted(false);
+      void window.jexxxus.terminal.kill();
+    }
+  }, [authenticated]);
+
+  const handleTerminalToggle = useCallback(() => {
+    setTerminalOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setTerminalMounted(true);
+      }
+      return next;
     });
   }, []);
 
@@ -506,39 +525,43 @@ export default function App() {
         ))}
       </div>
 
-      {terminalOpen && (
-        <>
-          <div
-            onMouseDown={handleResizeMouseDown}
-            className={`shrink-0 transition-opacity hover:opacity-100 ${
-              horizontalDock
-                ? "h-1 w-full cursor-row-resize"
-                : "h-full w-1 cursor-col-resize"
-            } ${isDockDragging ? "opacity-40" : "opacity-70"}`}
-            style={{
-              order: slotOrders.resize,
-              background: "var(--border-color)",
-            }}
-          >
-            <div className="vhs-rainbow-strip h-full w-full opacity-60" />
-          </div>
-          <div
-            className="min-h-0 min-w-0 shrink-0 overflow-hidden"
-            style={{
-              order: slotOrders.terminal,
-              background: "var(--bg-primary)",
-              ...getTerminalShellStyle(terminalDock, terminalSize),
-            }}
-          >
-            <TerminalPanel
-              key="jexxxus-cli-terminal"
-              dock={terminalDock}
-              panelSize={terminalSize}
-              onDockChange={setTerminalDock}
-              onDockDragStart={handleDockDragStart}
-            />
-          </div>
-        </>
+      {terminalMounted && terminalOpen && (
+        <div
+          onMouseDown={handleResizeMouseDown}
+          className={`shrink-0 transition-opacity hover:opacity-100 ${
+            horizontalDock
+              ? "h-1 w-full cursor-row-resize"
+              : "h-full w-1 cursor-col-resize"
+          } ${isDockDragging ? "opacity-40" : "opacity-70"}`}
+          style={{
+            order: slotOrders.resize,
+            background: "var(--border-color)",
+          }}
+        >
+          <div className="vhs-rainbow-strip h-full w-full opacity-60" />
+        </div>
+      )}
+      {terminalMounted && (
+        <div
+          className="min-h-0 min-w-0 shrink-0 overflow-hidden"
+          style={{
+            order: slotOrders.terminal,
+            background: "var(--bg-primary)",
+            display: terminalOpen ? undefined : "none",
+            ...(terminalOpen
+              ? getTerminalShellStyle(terminalDock, terminalSize)
+              : {}),
+          }}
+        >
+          <TerminalPanel
+            key="jexxxus-cli-terminal"
+            open={terminalOpen}
+            dock={terminalDock}
+            panelSize={terminalSize}
+            onDockChange={setTerminalDock}
+            onDockDragStart={handleDockDragStart}
+          />
+        </div>
       )}
 
       <TerminalDockGuide
@@ -558,7 +581,7 @@ export default function App() {
       <Sidebar
         activePlatform={activePlatform}
         onSelect={setActivePlatform}
-        onTerminalToggle={() => setTerminalOpen(!terminalOpen)}
+        onTerminalToggle={handleTerminalToggle}
         terminalOpen={terminalOpen}
       />
 

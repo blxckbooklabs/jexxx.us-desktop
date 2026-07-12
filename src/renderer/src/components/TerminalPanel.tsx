@@ -5,6 +5,7 @@ import "@xterm/xterm/css/xterm.css";
 import type { TerminalDock } from "../../../shared/terminal-dock";
 
 interface TerminalPanelProps {
+  open: boolean;
   dock: TerminalDock;
   panelSize: number;
   onDockChange: (dock: TerminalDock) => void;
@@ -52,6 +53,7 @@ const DOCK_OPTIONS: { id: TerminalDock; title: string }[] = [
 ];
 
 export default function TerminalPanel({
+  open,
   dock,
   panelSize,
   onDockChange,
@@ -62,8 +64,8 @@ export default function TerminalPanel({
   const fitRef = useRef<FitAddon | null>(null);
   const fitRafRef = useRef<number | null>(null);
   const lastAppliedSizeRef = useRef({ cols: 0, rows: 0 });
+  const spawnedRef = useRef(false);
   const [running, setRunning] = useState(false);
-  const [restartCount, setRestartCount] = useState(0);
 
   const focusTerminal = useCallback(() => {
     blurWebviews();
@@ -101,6 +103,25 @@ export default function TerminalPanel({
       fitTerminal();
     });
   }, [fitTerminal]);
+
+  const ensureSpawned = useCallback(async () => {
+    const status = await window.jexxxus.terminal.isRunning();
+    if (status.running) {
+      setRunning(true);
+      return;
+    }
+    if (spawnedRef.current) return;
+
+    const result = await window.jexxxus.terminal.spawn();
+    spawnedRef.current = true;
+    if (result.success) {
+      setRunning(true);
+    } else {
+      termRef.current?.write(
+        `\r\n\x1b[31mFailed to start CLI:\x1b[0m ${result.error}\r\n`,
+      );
+    }
+  }, []);
 
   useEffect(() => {
     const term = new Terminal({
@@ -144,20 +165,7 @@ export default function TerminalPanel({
       term.open(terminalContainerRef.current);
     }
 
-    scheduleFit();
-    focusTerminal();
-
-    window.jexxxus.terminal.spawn().then((result) => {
-      if (result.success) {
-        setRunning(true);
-        scheduleFit();
-        focusTerminal();
-      } else {
-        term.write(
-          `\r\n\x1b[31mFailed to start CLI:\x1b[0m ${result.error}\r\n`,
-        );
-      }
-    });
+    void ensureSpawned();
 
     const disposeData = window.jexxxus.terminal.onData((data: string) => {
       term.write(data);
@@ -166,6 +174,7 @@ export default function TerminalPanel({
     const disposeExit = window.jexxxus.terminal.onExit(
       ({ code }: { code: number | null }) => {
         setRunning(false);
+        spawnedRef.current = false;
         term.write(`\r\n[CLI exited with code ${code}]\r\n`);
       },
     );
@@ -193,17 +202,26 @@ export default function TerminalPanel({
       disposeExit();
       observer.disconnect();
       container?.removeEventListener("mousedown", focusTerminal);
-      window.jexxxus.terminal.kill();
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
       lastAppliedSizeRef.current = { cols: 0, rows: 0 };
+      spawnedRef.current = false;
     };
-  }, [restartCount, scheduleFit, focusTerminal]);
+  }, [ensureSpawned, focusTerminal, scheduleFit]);
 
   useEffect(() => {
+    if (!open) return;
+    void ensureSpawned().then(() => {
+      scheduleFit();
+      focusTerminal();
+    });
+  }, [open, ensureSpawned, scheduleFit, focusTerminal]);
+
+  useEffect(() => {
+    if (!open) return;
     scheduleFit();
-  }, [panelSize, dock, scheduleFit]);
+  }, [panelSize, dock, open, scheduleFit]);
 
   const handleHeaderMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -211,9 +229,21 @@ export default function TerminalPanel({
     onDockDragStart();
   };
 
-  const handleRestart = () => {
-    setRestartCount((c) => c + 1);
+  const handleRestart = async () => {
     setRunning(false);
+    spawnedRef.current = false;
+    await window.jexxxus.terminal.kill();
+    const result = await window.jexxxus.terminal.spawn();
+    spawnedRef.current = true;
+    if (result.success) {
+      setRunning(true);
+      scheduleFit();
+      focusTerminal();
+    } else {
+      termRef.current?.write(
+        `\r\n\x1b[31mFailed to restart CLI:\x1b[0m ${result.error}\r\n`,
+      );
+    }
   };
 
   return (
@@ -244,7 +274,7 @@ export default function TerminalPanel({
             className="text-[10px] capitalize"
             style={{ color: "var(--text-faint)" }}
           >
-            drag header to reposition
+            drag header to reposition · /reset clears session
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -272,7 +302,7 @@ export default function TerminalPanel({
           {!running && (
             <button
               type="button"
-              onClick={handleRestart}
+              onClick={() => void handleRestart()}
               className="cursor-pointer text-xs text-jexxxus-pink hover:underline"
             >
               Restart

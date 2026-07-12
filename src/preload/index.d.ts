@@ -25,7 +25,13 @@ interface JexxxusApi {
     logout: () => Promise<{ success: boolean }>;
   };
   terminal: {
-    spawn: () => Promise<{ success: boolean; pid?: number; error?: string }>;
+    spawn: () => Promise<{
+      success: boolean;
+      pid?: number;
+      reused?: boolean;
+      error?: string;
+    }>;
+    isRunning: () => Promise<{ running: boolean; pid: number | null }>;
     write: (data: string) => void;
     kill: () => Promise<{ success: boolean }>;
     focus: () => Promise<{ success: boolean }>;

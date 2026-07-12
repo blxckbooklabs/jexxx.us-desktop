@@ -121,8 +121,16 @@ function findCliBinary(): { cmd: string; args: string[]; label: string } {
   };
 }
 
-ipcMain.handle("terminal:spawn", async () => {
-  disposeTerminal();
+function startPty(): {
+  success: boolean;
+  pid?: number;
+  label?: string;
+  reused?: boolean;
+  error?: string;
+} {
+  if (ptyProcess) {
+    return { success: true, pid: ptyProcess.pid, reused: true };
+  }
 
   if (!mainWindow || mainWindow.isDestroyed()) {
     return { success: false, error: "Window not available" };
@@ -164,7 +172,14 @@ ipcMain.handle("terminal:spawn", async () => {
   } catch (err) {
     return { success: false, error: String(err) };
   }
-});
+}
+
+ipcMain.handle("terminal:spawn", async () => startPty());
+
+ipcMain.handle("terminal:is-running", () => ({
+  running: ptyProcess !== null,
+  pid: ptyProcess?.pid ?? null,
+}));
 
 // Fire-and-forget writes — invoke per keystroke adds async latency that
 // breaks blessed TUI key capture in the embedded xterm panel.

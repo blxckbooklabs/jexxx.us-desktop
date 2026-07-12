@@ -30,6 +30,11 @@ const api = {
   // Terminal (JEXXXUS CLI)
   terminal: {
     spawn: () => ipcRenderer.invoke("terminal:spawn"),
+    isRunning: () =>
+      ipcRenderer.invoke("terminal:is-running") as Promise<{
+        running: boolean;
+        pid: number | null;
+      }>,
     write: (data: string) => ipcRenderer.send("terminal:write", data),
     kill: () => ipcRenderer.invoke("terminal:kill"),
     focus: () => ipcRenderer.invoke("terminal:focus"),
