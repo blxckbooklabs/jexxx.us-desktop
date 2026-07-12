@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import Sidebar from "./components/Sidebar";
 import UpdateIndicator from "./components/UpdateIndicator";
+import ThemeToggle from "./components/ThemeToggle";
 import AccountMenu from "./components/AccountMenu";
 import PlatformView from "./components/PlatformView";
 import TerminalPanel from "./components/TerminalPanel";
@@ -146,6 +147,7 @@ export default function App() {
           </div>
           <div className="relative z-10 flex items-center gap-3">
             <UpdateIndicator />
+            <ThemeToggle />
             <AccountMenu onLogout={() => setAuthenticated(false)} />
           </div>
         </div>
