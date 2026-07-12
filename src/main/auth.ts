@@ -51,6 +51,8 @@ const CLERK_COOKIE_URLS = [
   "https://tv.jexxx.us",
   "https://veil.jexxx.us",
   "https://music.jexxx.us",
+  "https://law.jexxx.us",
+  "https://docs.jexxx.us",
 ] as const;
 
 /** Production Clerk reads __session; dev/sync flows also use __clerk_db_jwt. */

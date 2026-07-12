@@ -45,6 +45,7 @@ interface JexxxusApi {
       id: string;
       label: string;
       url: string;
+      section: "main" | "utility";
     }[];
   };
   theme: {

@@ -4,8 +4,8 @@
 
 Native desktop application that unifies the JEXXXUS ecosystem into a single
 window. Integrates BLXCKBOOK, BLXCKCHAT, NXT.spread, JEXXXUS | TV, JEXXXUS |
-Music, VEIL, and the JEXXXUS CLI with Clerk authentication and native
-auto-updates.
+Music, VEIL, JEXXXUS | Law, JEXXXUS | Docs, and the JEXXXUS CLI with Clerk
+authentication and native auto-updates.
 
 ## 2. Ownership
 
@@ -18,7 +18,8 @@ Owned by the JEXXXUS desktop engineering team.
 - App name: **JEXXXUS** (all caps, XXX)
 - Legal entity: **JEXXXUS, LLC** (comma before LLC)
 - Platform labels: **BLXCKBOOK**, **BLXCKCHAT**, **NXT.spread**, **JEXXXUS | TV**,
-  **JEXXXUS | Music**, **VEIL** — all uppercase as in the style guide
+  **JEXXXUS | Music**, **VEIL**, **JEXXXUS | Law**, **JEXXXUS | Docs** — all
+  uppercase as in the style guide
 - Pink accent: `#ec4899` (`text-jexxxus-pink` / `bg-jexxxus-pink`)
 - Background: `#0a0a0f` (`bg-jexxxus-bg`)
 - Surface: `#14141f` (`bg-jexxxus-surface`)
@@ -89,12 +90,23 @@ src/
 
 Each platform loads in an Electron `<webview>` tag:
 
-- BLXCKBOOK → `https://blxckbook.jexxx.us`
-- BLXCKCHAT → `https://blxckchat.jexxx.us`
+**Main sidebar (top):**
+
+- BLXCKBOOK → `https://dxsh.blxckbook.jexxx.us`
+- BLXCKCHAT → `https://blxckchat.jexxx.us/chat`
 - NXT.spread → `https://dxsh.nxt.jexxx.us`
 - JEXXXUS | TV → `https://tv.jexxx.us`
 - JEXXXUS | Music → `https://music.jexxx.us`
 - VEIL → `https://veil.jexxx.us`
+
+**Utility sidebar (bottom, above CLI terminal):**
+
+- JEXXXUS | Law → `https://law.jexxx.us` (favicon from `law.jexxx.us`)
+- JEXXXUS | Docs → `https://docs.jexxx.us` (favicon from `docs.jexxx.us`)
+
+Utility icons use bundled repo favicons and reorder independently via
+`jexxxus-desktop-sidebar-utility-order` (main platforms use
+`jexxxus-desktop-sidebar-order`).
 
 External links open in the default browser (not in-app).
 

@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import lawFavicon from "../assets/favicons/law.svg";
+import docsFavicon from "../assets/favicons/docs.svg";
 
 interface SidebarProps {
   activePlatform: string;
@@ -23,7 +25,11 @@ const Icons = {
   terminal: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="4 17 10 11 4 5" /><line x1="12" y1="19" x2="20" y2="19" /></svg>,
 };
 
-const DEFAULT_ITEMS: NavItem[] = [
+const FaviconIcon = ({ src, alt }: { src: string; alt: string }) => (
+  <img src={src} alt={alt} width={20} height={20} className="pointer-events-none" draggable={false} />
+);
+
+const DEFAULT_MAIN_ITEMS: NavItem[] = [
   { id: "blxckbook", label: "BLXCKBOOK", icon: Icons.book },
   { id: "nxt", label: "NXT.spread", icon: Icons.spreadsheet },
   { id: "blxckchat", label: "BLXCKCHAT", icon: Icons.chat },
@@ -32,27 +38,28 @@ const DEFAULT_ITEMS: NavItem[] = [
   { id: "music", label: "JEXXXUS | Music", icon: Icons.music },
 ];
 
-const STORAGE_KEY = "jexxxus-desktop-sidebar-order";
+const DEFAULT_UTILITY_ITEMS: NavItem[] = [
+  { id: "law", label: "JEXXXUS | Law", icon: <FaviconIcon src={lawFavicon} alt="JEXXXUS | Law" /> },
+  { id: "docs", label: "JEXXXUS | Docs", icon: <FaviconIcon src={docsFavicon} alt="JEXXXUS | Docs" /> },
+];
 
-export default function Sidebar({
-  activePlatform,
-  onSelect,
-  onTerminalToggle,
-  terminalOpen,
-}: SidebarProps) {
-  const [items, setItems] = useState<NavItem[]>(DEFAULT_ITEMS);
+const MAIN_ORDER_KEY = "jexxxus-desktop-sidebar-order";
+const UTILITY_ORDER_KEY = "jexxxus-desktop-sidebar-utility-order";
+
+function useReorderableNav(defaultItems: NavItem[], storageKey: string) {
+  const [items, setItems] = useState<NavItem[]>(defaultItems);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(storageKey);
       if (saved) {
         const savedIds: string[] = JSON.parse(saved);
         const reordered = savedIds
-          .map((id) => DEFAULT_ITEMS.find((item) => item.id === id))
+          .map((id) => defaultItems.find((item) => item.id === id))
           .filter((item): item is NavItem => item !== undefined);
-        const missing = DEFAULT_ITEMS.filter(
+        const missing = defaultItems.filter(
           (item) => !savedIds.includes(item.id),
         );
         if (reordered.length > 0) setItems([...reordered, ...missing]);
@@ -60,11 +67,11 @@ export default function Sidebar({
     } catch {
       // Use default order
     }
-  }, []);
+  }, [storageKey]);
 
   const saveOrder = (newItems: NavItem[]) => {
     localStorage.setItem(
-      STORAGE_KEY,
+      storageKey,
       JSON.stringify(newItems.map((item) => item.id)),
     );
   };
@@ -84,39 +91,129 @@ export default function Sidebar({
     setDragOverIndex(null);
   };
 
-  return (
-    <div className="relative flex w-16 flex-col items-center gap-1 border-r pt-10 pb-4" style={{ background: "var(--bg-inset)", borderColor: "var(--border-color)" }}>
-      <div className="crt-overlay-local" />
-      <div className="grain-overlay-local" />
+  return {
+    items,
+    dragIndex,
+    dragOverIndex,
+    setDragIndex,
+    setDragOverIndex,
+    handleDrop,
+  };
+}
 
+interface NavButtonGroupProps {
+  items: NavItem[];
+  activePlatform: string;
+  onSelect: (id: string) => void;
+  dragIndex: number | null;
+  dragOverIndex: number | null;
+  setDragIndex: (index: number | null) => void;
+  setDragOverIndex: (index: number | null) => void;
+  handleDrop: (index: number) => void;
+}
+
+function NavButtonGroup({
+  items,
+  activePlatform,
+  onSelect,
+  dragIndex,
+  dragOverIndex,
+  setDragIndex,
+  setDragOverIndex,
+  handleDrop,
+}: NavButtonGroupProps) {
+  return (
+    <>
       {items.map((item, index) => (
         <button
           key={item.id}
           draggable
           onDragStart={() => setDragIndex(index)}
-          onDragOver={(e) => { e.preventDefault(); setDragOverIndex(index); }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragOverIndex(index);
+          }}
           onDrop={() => handleDrop(index)}
-          onDragEnd={() => { setDragIndex(null); setDragOverIndex(null); }}
+          onDragEnd={() => {
+            setDragIndex(null);
+            setDragOverIndex(null);
+          }}
           onClick={() => onSelect(item.id)}
           className={`group relative z-10 flex h-10 w-10 items-center justify-center rounded-lg transition-all duration-200 ${
             activePlatform === item.id
               ? "bg-jexxxus-pink/15 text-jexxxus-pink"
               : "hover:bg-white/5"
           } ${dragOverIndex === index && dragIndex !== index ? "border border-jexxxus-pink/40" : ""} ${dragIndex === index ? "opacity-40" : ""}`}
-          style={{ color: activePlatform === item.id ? undefined : "var(--text-faint)" }}
+          style={{
+            color: activePlatform === item.id ? undefined : "var(--text-faint)",
+          }}
           title={item.label}
         >
           {item.icon}
           {activePlatform === item.id && (
             <span className="absolute left-0 top-1/2 h-6 w-0.5 -translate-y-1/2 rounded-full bg-jexxxus-pink" />
           )}
-          <span className="pointer-events-none absolute left-12 z-50 whitespace-nowrap rounded-md px-2 py-1 text-xs opacity-0 shadow-lg transition-opacity group-hover:opacity-100" style={{ background: "var(--bg-surface)", color: "var(--text-primary)" }}>
+          <span
+            className="pointer-events-none absolute left-12 z-50 whitespace-nowrap rounded-md px-2 py-1 text-xs opacity-0 shadow-lg transition-opacity group-hover:opacity-100"
+            style={{
+              background: "var(--bg-surface)",
+              color: "var(--text-primary)",
+            }}
+          >
             {item.label}
           </span>
         </button>
       ))}
+    </>
+  );
+}
+
+export default function Sidebar({
+  activePlatform,
+  onSelect,
+  onTerminalToggle,
+  terminalOpen,
+}: SidebarProps) {
+  const mainNav = useReorderableNav(DEFAULT_MAIN_ITEMS, MAIN_ORDER_KEY);
+  const utilityNav = useReorderableNav(
+    DEFAULT_UTILITY_ITEMS,
+    UTILITY_ORDER_KEY,
+  );
+
+  return (
+    <div
+      className="relative flex w-16 flex-col items-center gap-1 border-r pt-10 pb-4"
+      style={{
+        background: "var(--bg-inset)",
+        borderColor: "var(--border-color)",
+      }}
+    >
+      <div className="crt-overlay-local" />
+      <div className="grain-overlay-local" />
+
+      <NavButtonGroup
+        activePlatform={activePlatform}
+        onSelect={onSelect}
+        items={mainNav.items}
+        dragIndex={mainNav.dragIndex}
+        dragOverIndex={mainNav.dragOverIndex}
+        setDragIndex={mainNav.setDragIndex}
+        setDragOverIndex={mainNav.setDragOverIndex}
+        handleDrop={mainNav.handleDrop}
+      />
 
       <div className="flex-1" />
+
+      <NavButtonGroup
+        activePlatform={activePlatform}
+        onSelect={onSelect}
+        items={utilityNav.items}
+        dragIndex={utilityNav.dragIndex}
+        dragOverIndex={utilityNav.dragOverIndex}
+        setDragIndex={utilityNav.setDragIndex}
+        setDragOverIndex={utilityNav.setDragOverIndex}
+        handleDrop={utilityNav.handleDrop}
+      />
 
       <button
         onClick={onTerminalToggle}

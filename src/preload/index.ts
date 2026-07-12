@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import { PLATFORMS } from "../shared/constants";
 
 const api = {
   shell: {
@@ -59,29 +60,15 @@ const api = {
     },
   },
 
-  // Platform info — default order: BLXCKBOOK, NXT, BLXCKCHAT, TV, VEIL, Music
+  // Platform info — main + utility webviews (Law, Docs in sidebar bottom)
   platforms: {
     list: () =>
-      [
-        {
-          id: "blxckbook",
-          label: "BLXCKBOOK",
-          url: "https://dxsh.blxckbook.jexxx.us",
-        },
-        { id: "nxt", label: "NXT.spread", url: "https://dxsh.nxt.jexxx.us" },
-        {
-          id: "blxckchat",
-          label: "BLXCKCHAT",
-          url: "https://blxckchat.jexxx.us/chat",
-        },
-        { id: "tv", label: "JEXXXUS | TV", url: "https://tv.jexxx.us" },
-        { id: "veil", label: "VEIL", url: "https://veil.jexxx.us" },
-        {
-          id: "music",
-          label: "JEXXXUS | Music",
-          url: "https://music.jexxx.us",
-        },
-      ] as const,
+      PLATFORMS.map(({ id, label, url, section }) => ({
+        id,
+        label,
+        url,
+        section,
+      })),
   },
 
   // Theme sync — monitors jexxxus-theme cookie from webviews
