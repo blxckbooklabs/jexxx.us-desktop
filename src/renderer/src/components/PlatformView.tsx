@@ -5,7 +5,6 @@ interface PlatformViewProps {
   url: string;
   active: boolean;
   platformId: string;
-  terminalOpen: boolean;
   zoomFactor: number;
   loadEnabled: boolean;
 }
@@ -33,7 +32,6 @@ export default function PlatformView({
   url,
   active,
   platformId,
-  terminalOpen,
   zoomFactor,
   loadEnabled,
 }: PlatformViewProps) {
@@ -51,6 +49,11 @@ export default function PlatformView({
 
     const { width, height } = container.getBoundingClientRect();
     applyWebviewBounds(webview, Math.floor(width), Math.floor(height));
+  }, []);
+
+  const focusWebview = useCallback(() => {
+    window.jexxxus.terminal.setActive(false);
+    webviewRef.current?.focus();
   }, []);
 
   const applyGuestApis = useCallback(() => {
@@ -114,10 +117,7 @@ export default function PlatformView({
     };
 
     const handleWebviewFocus = () => {
-      if (terminalOpen) {
-        webview.blur();
-        window.jexxxus.terminal.focus();
-      }
+      window.jexxxus.terminal.setActive(false);
     };
 
     webview.addEventListener("dom-ready", handleDomReady);
@@ -135,14 +135,7 @@ export default function PlatformView({
       webview.removeEventListener("resize", handleResize);
       webview.removeEventListener("focus", handleWebviewFocus);
     };
-  }, [
-    hasLoaded,
-    url,
-    loadEnabled,
-    syncWebviewSize,
-    terminalOpen,
-    applyGuestApis,
-  ]);
+  }, [hasLoaded, url, loadEnabled, syncWebviewSize, applyGuestApis]);
 
   useEffect(() => {
     if (!loadEnabled) return;
@@ -160,12 +153,6 @@ export default function PlatformView({
     observer.observe(container);
     return () => observer.disconnect();
   }, [syncWebviewSize, active, loadEnabled]);
-
-  useEffect(() => {
-    if (terminalOpen) {
-      webviewRef.current?.blur();
-    }
-  }, [terminalOpen]);
 
   useEffect(() => {
     if (!guestReady || !loadEnabled) return;
@@ -186,7 +173,10 @@ export default function PlatformView({
         background: "var(--bg-primary)",
         visibility: active ? "visible" : "hidden",
         zIndex: active ? 1 : 0,
-        pointerEvents: active && !terminalOpen ? "auto" : "none",
+        pointerEvents: active ? "auto" : "none",
+      }}
+      onMouseDown={() => {
+        if (active) focusWebview();
       }}
     >
       {loading && !hasLoaded && active && loadEnabled && (

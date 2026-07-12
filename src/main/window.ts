@@ -47,7 +47,7 @@ export function createMainWindow(): BrowserWindow {
   mainWindow.webContents.on("before-input-event", (_event, input) => {
     if (input.type !== "keyDown") return;
 
-    // Reclaim focus for the CLI panel only when the shell has lost it.
+    // Reclaim shell focus for xterm only while the CLI panel is the active input target.
     if (isTerminalInputActive() && !mainWindow.webContents.isFocused()) {
       mainWindow.webContents.focus();
     }

@@ -113,7 +113,7 @@ External links open in the default browser (not in-app).
 - Streams stdout/stderr to renderer via IPC (with ANSI sequences preserved for xterm.js)
 - All PTY → renderer IPC uses `sendToRenderer()` with `isDestroyed()` guards; PTY is killed on window `closed` or when send fails (prevents main-process crash)
 - Keystrokes use fire-and-forget `terminal:write` IPC (not invoke) so blessed TUI input stays responsive
-- `terminal:set-active` + `terminal:focus` IPC refocuses main `webContents`; `before-input-event` reclaims focus from webview guests when the CLI panel is active
+- **Dual input:** CLI panel and active webview are both clickable while the terminal is open. `terminal:set-active(true)` only when the user clicks the CLI; webviews call `setActive(false)` on click/focus so platform shortcuts (Cmd+K, `/`, etc.) route to the guest. `before-input-event` reclaims shell focus only while CLI is the active input target
 - Uses `@xterm/xterm` in the renderer for proper terminal emulation (ANSI escape code rendering)
 - ResizeObserver on xterm container only; `scheduleFit()` debounces via `requestAnimationFrame`; skips redundant PTY resize when cols/rows unchanged
 - Main-process `terminal:resize` IPC debounced (32ms) with last-applied deduplication

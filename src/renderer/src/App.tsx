@@ -205,13 +205,10 @@ export default function App() {
     setContentBounds(bounds);
   }, []);
 
+  // CLI keyboard capture is click-driven: terminal panel calls setActive(true),
+  // webviews call setActive(false). Closing the panel releases CLI capture.
   useEffect(() => {
-    window.jexxxus.terminal.setActive(terminalOpen);
-    if (terminalOpen) {
-      document.querySelectorAll("webview").forEach((wv) => {
-        (wv as HTMLElement).blur();
-      });
-    } else {
+    if (!terminalOpen) {
       window.jexxxus.terminal.setActive(false);
     }
   }, [terminalOpen]);
@@ -317,9 +314,6 @@ export default function App() {
           setTerminalDock(next);
         }
         setDockPreview(null);
-        requestAnimationFrame(() => {
-          window.jexxxus.terminal.focus();
-        });
       }
     };
 
@@ -342,7 +336,8 @@ export default function App() {
         target.getAttribute("contenteditable") === "true" ||
         inTerminal;
 
-      if (terminalOpen && inTerminal) return;
+      // Shell shortcuts only when focus is not in the CLI xterm panel.
+      if (inTerminal) return;
 
       const getActiveWebview = (): any => {
         try {
@@ -416,14 +411,7 @@ export default function App() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [
-    authenticated,
-    activePlatform,
-    terminalOpen,
-    adjustZoom,
-    resetZoom,
-    zoomStep,
-  ]);
+  }, [authenticated, activePlatform, adjustZoom, resetZoom, zoomStep]);
 
   useEffect(() => {
     if (!authenticated || !webviewsReady) return;
@@ -518,7 +506,6 @@ export default function App() {
             url={p.url}
             active={p.id === activePlatform}
             platformId={p.id}
-            terminalOpen={terminalOpen}
             zoomFactor={getZoom(p.id)}
             loadEnabled={webviewsReady}
           />
