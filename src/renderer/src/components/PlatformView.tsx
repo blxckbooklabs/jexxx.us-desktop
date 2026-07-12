@@ -164,6 +164,14 @@ export default function PlatformView({
     });
   }, [guestReady, loadEnabled, zoomFactor]);
 
+  useEffect(() => {
+    if (!active || !loadEnabled) return;
+    requestAnimationFrame(() => {
+      syncWebviewSize();
+      webviewRef.current?.focus();
+    });
+  }, [active, loadEnabled, syncWebviewSize]);
+
   return (
     <div
       ref={containerRef}

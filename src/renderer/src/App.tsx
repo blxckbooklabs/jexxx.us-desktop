@@ -23,6 +23,7 @@ import {
   getDockSlotOrders,
   getTerminalShellStyle,
 } from "../../shared/terminal-dock";
+import { RENDERER_PLATFORMS, getPlatformById } from "./lib/platforms";
 
 type Theme = "light" | "dark" | "system";
 
@@ -473,7 +474,7 @@ export default function App() {
     );
   }
 
-  const platforms = window.jexxxus.platforms.list();
+  const platforms = RENDERER_PLATFORMS;
   const horizontalDock = isHorizontalDock(terminalDock);
   const slotOrders = getDockSlotOrders(terminalDock);
 
@@ -587,7 +588,7 @@ export default function App() {
             className="font-extended relative z-10 text-xs"
             style={{ color: "var(--text-muted)" }}
           >
-            {platforms.find((p) => p.id === activePlatform)?.label}
+            {getPlatformById(activePlatform)?.label ?? activePlatform}
           </div>
           <div className="relative z-10 flex items-center gap-3">
             <UpdateIndicator />

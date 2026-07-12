@@ -88,7 +88,10 @@ src/
 
 ### Platform Webviews
 
-Each platform loads in an Electron `<webview>` tag:
+Each platform loads in an Electron `<webview>` tag. The renderer mounts webviews
+from `PLATFORMS` in `src/shared/constants.ts` (`RENDERER_PLATFORMS` in
+`lib/platforms.ts`) — not from `window.jexxxus.platforms.list()`, so Law/Docs
+webviews always exist even when preload is stale in dev.
 
 **Main sidebar (top):**
 

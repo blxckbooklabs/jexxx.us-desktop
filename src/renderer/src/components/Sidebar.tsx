@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback } from "react";
+import { MAIN_PLATFORMS, UTILITY_PLATFORMS } from "../../../shared/constants";
 import lawFavicon from "../assets/favicons/law.svg";
 import docsFavicon from "../assets/favicons/docs.svg";
 
@@ -39,20 +40,39 @@ const FaviconIcon = ({ src, alt }: { src: string; alt: string }) => (
   />
 );
 
-const DEFAULT_MAIN_ITEMS: NavItem[] = [
-  { id: "blxckbook", label: "BLXCKBOOK", icon: Icons.book, kind: "platform" },
-  { id: "nxt", label: "NXT.spread", icon: Icons.spreadsheet, kind: "platform" },
-  { id: "blxckchat", label: "BLXCKCHAT", icon: Icons.chat, kind: "platform" },
-  { id: "tv", label: "JEXXXUS | TV", icon: Icons.tv, kind: "platform" },
-  { id: "veil", label: "VEIL", icon: Icons.feather, kind: "platform" },
-  { id: "music", label: "JEXXXUS | Music", icon: Icons.music, kind: "platform" },
-];
+const PLATFORM_ICONS: Record<string, React.ReactNode> = {
+  book: Icons.book,
+  spreadsheet: Icons.spreadsheet,
+  "message-circle": Icons.chat,
+  tv: Icons.tv,
+  feather: Icons.feather,
+  music: Icons.music,
+  "favicon-law": <FaviconIcon src={lawFavicon} alt="JEXXXUS | Law" />,
+  "favicon-docs": <FaviconIcon src={docsFavicon} alt="JEXXXUS | Docs" />,
+};
+
+function platformToNavItem(
+  platform: (typeof MAIN_PLATFORMS)[number] | (typeof UTILITY_PLATFORMS)[number],
+): NavItem {
+  return {
+    id: platform.id,
+    label: platform.label,
+    icon: PLATFORM_ICONS[platform.icon] ?? Icons.book,
+    kind: "platform",
+  };
+}
+
+const DEFAULT_MAIN_ITEMS: NavItem[] = MAIN_PLATFORMS.map(platformToNavItem);
 
 /** Bottom dock default (top → bottom): Law, Docs, CLI */
 const DEFAULT_BOTTOM_ITEMS: NavItem[] = [
-  { id: "law", label: "JEXXXUS | Law", icon: <FaviconIcon src={lawFavicon} alt="JEXXXUS | Law" />, kind: "platform" },
-  { id: "docs", label: "JEXXXUS | Docs", icon: <FaviconIcon src={docsFavicon} alt="JEXXXUS | Docs" />, kind: "platform" },
-  { id: "terminal", label: "JEXXXUS CLI Terminal", icon: Icons.terminal, kind: "terminal" },
+  ...UTILITY_PLATFORMS.map(platformToNavItem),
+  {
+    id: "terminal",
+    label: "JEXXXUS CLI Terminal",
+    icon: Icons.terminal,
+    kind: "terminal",
+  },
 ];
 
 const MAIN_ORDER_KEY = "jexxxus-desktop-sidebar-order";
