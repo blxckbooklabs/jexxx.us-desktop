@@ -1,15 +1,21 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import Sidebar from "./components/Sidebar";
 import UpdateIndicator from "./components/UpdateIndicator";
 import PlatformView from "./components/PlatformView";
 import TerminalPanel from "./components/TerminalPanel";
 import LoginScreen from "./components/LoginScreen";
 
+const TERMINAL_MIN = 300;
+const TERMINAL_MAX = 900;
+const TERMINAL_DEFAULT = 480;
+
 export default function App() {
   const [activePlatform, setActivePlatform] = useState<string>("blxckbook");
   const [terminalOpen, setTerminalOpen] = useState(false);
+  const [terminalWidth, setTerminalWidth] = useState(TERMINAL_DEFAULT);
   const [authenticated, setAuthenticated] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
+  const draggingRef = useRef(false);
 
   useEffect(() => {
     // Check for existing session on launch
@@ -19,6 +25,37 @@ export default function App() {
       }
       setAuthChecking(false);
     });
+  }, []);
+
+  // Terminal resize drag handler
+  const handleMouseDown = useCallback(() => {
+    draggingRef.current = true;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+  }, []);
+
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!draggingRef.current) return;
+      // Terminal is on the right side — width = window.innerWidth - e.clientX
+      const newWidth = window.innerWidth - e.clientX;
+      setTerminalWidth(
+        Math.max(TERMINAL_MIN, Math.min(TERMINAL_MAX, newWidth)),
+      );
+    };
+    const handleMouseUp = () => {
+      if (draggingRef.current) {
+        draggingRef.current = false;
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+      }
+    };
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+    };
   }, []);
 
   if (authChecking) {
@@ -62,11 +99,21 @@ export default function App() {
             {active && <PlatformView key={active.id} url={active.url} />}
           </div>
 
-          {/* Pull-out terminal */}
+          {/* Resizable terminal panel */}
           {terminalOpen && (
-            <div className="w-[480px] border-l border-jexxxus-border bg-[#0a0a0f]">
-              <TerminalPanel />
-            </div>
+            <>
+              {/* Drag handle */}
+              <div
+                onMouseDown={handleMouseDown}
+                className="w-1 cursor-col-resize bg-jexxxus-border hover:bg-jexxxus-pink/40 transition-colors shrink-0"
+              />
+              <div
+                style={{ width: `${terminalWidth}px` }}
+                className="border-l border-jexxxus-border bg-[#0a0a0f] shrink-0"
+              >
+                <TerminalPanel />
+              </div>
+            </>
           )}
         </div>
       </div>

@@ -14,7 +14,7 @@ export const PLATFORMS: readonly PlatformConfig[] = [
   {
     id: "blxckbook",
     label: "BLXCKBOOK",
-    url: "https://blxckbook.jexxx.us",
+    url: "https://dxsh.blxckbook.jexxx.us",
     icon: "book",
     description: "Private vault — contacts, journals, timeline",
   },

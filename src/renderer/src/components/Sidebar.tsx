@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 
 interface SidebarProps {
   activePlatform: string;
@@ -6,14 +7,32 @@ interface SidebarProps {
   terminalOpen: boolean;
 }
 
-const NAV_ITEMS = [
-  { id: "blxckbook", label: "BLXCKBOOK", icon: "📓" },
-  { id: "blxckchat", label: "BLXCKCHAT", icon: "💬" },
-  { id: "nxt", label: "NXT.spread", icon: "📊" },
-  { id: "tv", label: "JEXXXUS | TV", icon: "📺" },
-  { id: "music", label: "JEXXXUS | Music", icon: "🎵" },
-  { id: "veil", label: "VEIL", icon: "✒️" },
+interface NavItem {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+}
+
+const Icons = {
+  book: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></svg>,
+  spreadsheet: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="3" y1="9" x2="21" y2="9" /><line x1="3" y1="15" x2="21" y2="15" /><line x1="9" y1="3" x2="9" y2="21" /><line x1="15" y1="3" x2="15" y2="21" /></svg>,
+  chat: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>,
+  tv: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="15" rx="2" /><polyline points="17 2 12 7 7 2" /></svg>,
+  feather: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z" /><line x1="16" y1="8" x2="2" y2="22" /><line x1="17.5" y1="15" x2="9" y2="15" /></svg>,
+  music: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>,
+  terminal: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="4 17 10 11 4 5" /><line x1="12" y1="19" x2="20" y2="19" /></svg>,
+};
+
+const DEFAULT_ITEMS: NavItem[] = [
+  { id: "blxckbook", label: "BLXCKBOOK", icon: Icons.book },
+  { id: "nxt", label: "NXT.spread", icon: Icons.spreadsheet },
+  { id: "blxckchat", label: "BLXCKCHAT", icon: Icons.chat },
+  { id: "tv", label: "JEXXXUS | TV", icon: Icons.tv },
+  { id: "veil", label: "VEIL", icon: Icons.feather },
+  { id: "music", label: "JEXXXUS | Music", icon: Icons.music },
 ];
+
+const STORAGE_KEY = "jexxxus-desktop-sidebar-order";
 
 export default function Sidebar({
   activePlatform,
@@ -21,40 +40,80 @@ export default function Sidebar({
   onTerminalToggle,
   terminalOpen,
 }: SidebarProps) {
-  return (
-    <div className="flex w-16 flex-col items-center gap-2 border-r border-jexxxus-border bg-[#0d0d15] py-4">
-      {/* JEXXXUS logo mark */}
-      <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-jexxxus-pink to-purple-600 text-xs font-bold text-white shadow-lg shadow-jexxxus-pink/20">
-        JX
-      </div>
+  const [items, setItems] = useState<NavItem[]>(DEFAULT_ITEMS);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
-      {/* Platform nav */}
-      {NAV_ITEMS.map((item) => (
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const savedIds: string[] = JSON.parse(saved);
+        const reordered = savedIds
+          .map((id) => DEFAULT_ITEMS.find((item) => item.id === id))
+          .filter((item): item is NavItem => item !== undefined);
+        const missing = DEFAULT_ITEMS.filter(
+          (item) => !savedIds.includes(item.id),
+        );
+        if (reordered.length > 0) setItems([...reordered, ...missing]);
+      }
+    } catch {
+      // Use default order
+    }
+  }, []);
+
+  const saveOrder = (newItems: NavItem[]) => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(newItems.map((item) => item.id)),
+    );
+  };
+
+  const handleDrop = (index: number) => {
+    if (dragIndex === null || dragIndex === index) {
+      setDragIndex(null);
+      setDragOverIndex(null);
+      return;
+    }
+    const newItems = [...items];
+    const [moved] = newItems.splice(dragIndex, 1);
+    newItems.splice(index, 0, moved);
+    setItems(newItems);
+    saveOrder(newItems);
+    setDragIndex(null);
+    setDragOverIndex(null);
+  };
+
+  return (
+    <div className="flex w-16 flex-col items-center gap-1 border-r border-jexxxus-border bg-[#0d0d15] pt-10 pb-4">
+      {items.map((item, index) => (
         <button
           key={item.id}
+          draggable
+          onDragStart={() => setDragIndex(index)}
+          onDragOver={(e) => { e.preventDefault(); setDragOverIndex(index); }}
+          onDrop={() => handleDrop(index)}
+          onDragEnd={() => { setDragIndex(null); setDragOverIndex(null); }}
           onClick={() => onSelect(item.id)}
           className={`group relative flex h-10 w-10 items-center justify-center rounded-lg transition-all duration-200 ${
             activePlatform === item.id
               ? "bg-jexxxus-pink/15 text-jexxxus-pink"
               : "text-white/40 hover:text-white/80 hover:bg-white/5"
-          }`}
+          } ${dragOverIndex === index && dragIndex !== index ? "border border-jexxxus-pink/40" : ""} ${dragIndex === index ? "opacity-40" : ""}`}
           title={item.label}
         >
-          <span className="text-lg">{item.icon}</span>
+          {item.icon}
           {activePlatform === item.id && (
             <span className="absolute left-0 top-1/2 h-6 w-0.5 -translate-y-1/2 rounded-full bg-jexxxus-pink" />
           )}
-          {/* Tooltip */}
           <span className="pointer-events-none absolute left-12 z-50 whitespace-nowrap rounded-md bg-jexxxus-surface px-2 py-1 text-xs text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
             {item.label}
           </span>
         </button>
       ))}
 
-      {/* Spacer */}
       <div className="flex-1" />
 
-      {/* Terminal toggle */}
       <button
         onClick={onTerminalToggle}
         className={`flex h-10 w-10 items-center justify-center rounded-lg transition-all duration-200 ${
@@ -64,20 +123,7 @@ export default function Sidebar({
         }`}
         title="JEXXXUS CLI Terminal"
       >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <polyline points="4 17 10 11 4 5" />
-          <line x1="12" y1="19" x2="20" y2="19" />
-        </svg>
+        {Icons.terminal}
       </button>
     </div>
   );

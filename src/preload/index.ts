@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from "electron";
 const api = {
   // Auto-updater
   updater: {
+    getStatus: () => ipcRenderer.invoke("updater:get-status"),
     check: () => ipcRenderer.invoke("updater:check"),
     download: () => ipcRenderer.invoke("updater:download"),
     install: () => ipcRenderer.invoke("updater:install"),
@@ -14,8 +15,7 @@ const api = {
 
   // Auth (Clerk device flow via secure.jexxx.us)
   auth: {
-    deviceStart: (codeChallenge: string) =>
-      ipcRenderer.invoke("auth:device-start", codeChallenge),
+    deviceStart: () => ipcRenderer.invoke("auth:device-start"),
     devicePoll: (userCode: string) =>
       ipcRenderer.invoke("auth:device-poll", userCode),
     getSession: () => ipcRenderer.invoke("auth:get-session"),
@@ -35,16 +35,16 @@ const api = {
       ipcRenderer.on("terminal:exit", (_e, data) => callback(data)),
   },
 
-  // Platform info
+  // Platform info — default order: BLXCKBOOK, NXT, BLXCKCHAT, TV, VEIL, Music
   platforms: {
     list: () =>
       [
-        { id: "blxckbook", label: "BLXCKBOOK", url: "https://blxckbook.jexxx.us" },
-        { id: "blxckchat", label: "BLXCKCHAT", url: "https://blxckchat.jexxx.us" },
+        { id: "blxckbook", label: "BLXCKBOOK", url: "https://dxsh.blxckbook.jexxx.us" },
         { id: "nxt", label: "NXT.spread", url: "https://dxsh.nxt.jexxx.us" },
+        { id: "blxckchat", label: "BLXCKCHAT", url: "https://blxckchat.jexxx.us" },
         { id: "tv", label: "JEXXXUS | TV", url: "https://tv.jexxx.us" },
-        { id: "music", label: "JEXXXUS | Music", url: "https://music.jexxx.us" },
         { id: "veil", label: "VEIL", url: "https://veil.jexxx.us" },
+        { id: "music", label: "JEXXXUS | Music", url: "https://music.jexxx.us" },
       ] as const,
   },
 };

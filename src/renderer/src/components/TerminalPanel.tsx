@@ -48,15 +48,10 @@ export default function TerminalPanel() {
 
   return (
     <div className="flex h-full flex-col bg-[#0a0a0f]">
-      {/* Terminal header */}
+      {/* Terminal header — simple, no fake window buttons */}
       <div className="flex items-center justify-between border-b border-jexxxus-border px-3 py-2">
         <div className="flex items-center gap-2">
-          <div className="flex gap-1.5">
-            <div className="h-2.5 w-2.5 rounded-full bg-red-500/60" />
-            <div className="h-2.5 w-2.5 rounded-full bg-yellow-500/60" />
-            <div className="h-2.5 w-2.5 rounded-full bg-green-500/60" />
-          </div>
-          <span className="ml-2 text-xs font-medium text-white/60">JEXXXUS CLI</span>
+          <span className="text-xs font-medium text-white/60">JEXXXUS CLI</span>
           {running && (
             <span className="flex items-center gap-1 text-[10px] text-green-400/60">
               <span className="h-1.5 w-1.5 rounded-full bg-green-400 animate-pulse" />

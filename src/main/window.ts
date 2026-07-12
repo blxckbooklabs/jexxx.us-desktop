@@ -1,8 +1,29 @@
-import { BrowserWindow, shell } from "electron";
+import { BrowserWindow, shell, session } from "electron";
 import { join } from "path";
 import { is } from "@electron-toolkit/utils";
 
 export function createMainWindow(): BrowserWindow {
+  // Allow webviews to load external URLs and set permissive CORS for
+  // the .jexxx.us domain family
+  const defaultSession = session.defaultSession;
+
+  // Grant webview permission for all the things the platform sites need
+  defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    const allowed = [
+      "media",
+      "geolocation",
+      "notifications",
+      "midiSysex",
+      "pointerLock",
+      "fullscreen",
+      "openExternal",
+      "window-management",
+      "clipboard-read",
+      "clipboard-sanitized-write",
+    ];
+    callback(allowed.includes(permission));
+  });
+
   const mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,

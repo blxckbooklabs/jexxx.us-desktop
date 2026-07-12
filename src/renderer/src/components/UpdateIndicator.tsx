@@ -27,6 +27,16 @@ export default function UpdateIndicator() {
   const [error, setError] = useState<string>("");
 
   useEffect(() => {
+    // Request current status on mount (fixes race condition where main
+    // process sends status before renderer's IPC listener is registered)
+    window.jexxxus.updater.getStatus().then((data) => {
+      if (data) {
+        setStatus(data.status as UpdateStatus);
+        if (data.version) setVersion(data.version);
+        if (data.error) setError(data.error);
+      }
+    });
+
     window.jexxxus.updater.onStatus((data: unknown) => {
       const d = data as StatusData;
       setStatus(d.status);

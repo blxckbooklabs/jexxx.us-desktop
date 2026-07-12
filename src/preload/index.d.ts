@@ -1,5 +1,6 @@
 interface JexxxusApi {
   updater: {
+    getStatus: () => Promise<{ status: string; version?: string; error?: string }>;
     check: () => Promise<unknown>;
     download: () => Promise<{ success: boolean; error?: string }>;
     install: () => void;

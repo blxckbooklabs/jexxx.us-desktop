@@ -1,18 +1,20 @@
 import { autoUpdater } from "electron-updater";
-import { BrowserWindow, ipcMain } from "electron";
+import { BrowserWindow, ipcMain, app } from "electron";
 import { is } from "@electron-toolkit/utils";
 
 let mainWindow: BrowserWindow | null = null;
+let currentStatus: { status: string; version?: string; error?: string; releaseNotes?: unknown } = {
+  status: "checking",
+  version: app.getVersion(),
+};
 
 export function initUpdater(win: BrowserWindow): void {
   mainWindow = win;
 
-  // Don't check for updates in dev mode
+  // Don't check for updates in dev mode — just report up-to-date
   if (is.dev) {
-    mainWindow.webContents.send("updater:status", {
-      status: "up-to-date",
-      version: app.getVersion(),
-    });
+    currentStatus = { status: "up-to-date", version: app.getVersion() };
+    mainWindow.webContents.send("updater:status", currentStatus);
     return;
   }
 
@@ -20,22 +22,25 @@ export function initUpdater(win: BrowserWindow): void {
   autoUpdater.autoInstallOnAppQuit = false;
 
   autoUpdater.on("checking-for-update", () => {
-    mainWindow?.webContents.send("updater:status", { status: "checking" });
+    currentStatus = { status: "checking" };
+    mainWindow?.webContents.send("updater:status", currentStatus);
   });
 
   autoUpdater.on("update-available", (info) => {
-    mainWindow?.webContents.send("updater:status", {
+    currentStatus = {
       status: "available",
       version: info.version,
       releaseNotes: info.releaseNotes,
-    });
+    };
+    mainWindow?.webContents.send("updater:status", currentStatus);
   });
 
   autoUpdater.on("update-not-available", (info) => {
-    mainWindow?.webContents.send("updater:status", {
+    currentStatus = {
       status: "up-to-date",
       version: info?.version ?? app.getVersion(),
-    });
+    };
+    mainWindow?.webContents.send("updater:status", currentStatus);
   });
 
   autoUpdater.on("download-progress", (progress) => {
@@ -48,14 +53,16 @@ export function initUpdater(win: BrowserWindow): void {
   });
 
   autoUpdater.on("update-downloaded", () => {
-    mainWindow?.webContents.send("updater:status", { status: "downloaded" });
+    currentStatus = { status: "downloaded" };
+    mainWindow?.webContents.send("updater:status", currentStatus);
   });
 
   autoUpdater.on("error", (err) => {
-    mainWindow?.webContents.send("updater:status", {
+    currentStatus = {
       status: "error",
       error: err?.message ?? "Unknown update error",
-    });
+    };
+    mainWindow?.webContents.send("updater:status", currentStatus);
   });
 
   // Check on launch
@@ -67,7 +74,12 @@ export function initUpdater(win: BrowserWindow): void {
   }, 30 * 60 * 1000);
 }
 
-// IPC handlers for renderer-initiated update actions
+// Renderer can request current status on mount (fixes race condition where
+// the status is sent before the renderer's IPC listener is registered)
+ipcMain.handle("updater:get-status", () => {
+  return currentStatus;
+});
+
 ipcMain.handle("updater:download", async () => {
   try {
     await autoUpdater.downloadUpdate();
@@ -89,6 +101,3 @@ ipcMain.handle("updater:check", async () => {
     return { success: false, error: String(err) };
   }
 });
-
-// Import app at module level for getVersion()
-import { app } from "electron";
