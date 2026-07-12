@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import Sidebar from "./components/Sidebar";
 import UpdateIndicator from "./components/UpdateIndicator";
+import AccountMenu from "./components/AccountMenu";
 import PlatformView from "./components/PlatformView";
 import TerminalPanel from "./components/TerminalPanel";
 import LoginScreen from "./components/LoginScreen";
@@ -143,8 +144,9 @@ export default function App() {
           <div className="font-extended text-xs relative z-10" style={{ color: "var(--text-muted)" }}>
             {active?.label}
           </div>
-          <div className="relative z-10">
+          <div className="relative z-10 flex items-center gap-3">
             <UpdateIndicator />
+            <AccountMenu onLogout={() => setAuthenticated(false)} />
           </div>
         </div>
 

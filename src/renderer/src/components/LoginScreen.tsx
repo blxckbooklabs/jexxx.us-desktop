@@ -80,7 +80,7 @@ export default function LoginScreen({ onAuthenticated }: LoginScreenProps) {
       <div className="relative z-10 flex flex-col items-center gap-8">
         {/* JEXXXUS wordmark — Syncopate font, kingdom standard */}
         <div className="flex flex-col items-center gap-3">
-          <h1 className="font-extended text-3xl md:text-4xl text-white">
+          <h1 className="font-extended text-3xl md:text-4xl" style={{ color: "var(--text-primary)" }}>
             <span>JEXXXUS</span>{" "}
             <span className="text-jexxxus-pink">| Desktop</span>
           </h1>
