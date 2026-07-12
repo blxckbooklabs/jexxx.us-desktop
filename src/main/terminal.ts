@@ -6,9 +6,14 @@ import { existsSync } from "node:fs";
 
 let ptyProcess: ReturnType<typeof ptySpawn> | null = null;
 let mainWindow: BrowserWindow | null = null;
+let terminalInputActive = false;
 
 export function setTerminalWindow(win: BrowserWindow): void {
   mainWindow = win;
+}
+
+export function isTerminalInputActive(): boolean {
+  return terminalInputActive;
 }
 
 /** Find the node binary — node-pty requires a real binary, not a shebang script */
@@ -128,6 +133,14 @@ ipcMain.on("terminal:write", (_event, data: string) => {
 
 ipcMain.handle("terminal:focus", () => {
   if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.focus();
+  }
+  return { success: true };
+});
+
+ipcMain.handle("terminal:set-active", (_event, active: boolean) => {
+  terminalInputActive = active;
+  if (active && mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.focus();
   }
   return { success: true };

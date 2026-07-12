@@ -28,6 +28,8 @@ const api = {
     write: (data: string) => ipcRenderer.send("terminal:write", data),
     kill: () => ipcRenderer.invoke("terminal:kill"),
     focus: () => ipcRenderer.invoke("terminal:focus"),
+    setActive: (active: boolean) =>
+      ipcRenderer.invoke("terminal:set-active", active),
     resize: (cols: number, rows: number) =>
       ipcRenderer.invoke("terminal:resize", cols, rows),
     onData: (callback: (data: string) => void) => {

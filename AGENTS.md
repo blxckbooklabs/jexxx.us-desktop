@@ -101,7 +101,7 @@ External links open in the default browser (not in-app).
 - Spawns the `jexxxus` CLI binary via node-pty (node + script path)
 - Streams stdout/stderr to renderer via IPC (with ANSI sequences preserved for xterm.js)
 - Keystrokes use fire-and-forget `terminal:write` IPC (not invoke) so blessed TUI input stays responsive
-- `terminal:focus` IPC refocuses main `webContents` and blurs webviews so xterm receives keyboard input
+- `terminal:set-active` + `terminal:focus` IPC refocuses main `webContents`; `before-input-event` reclaims focus from webview guests when the CLI panel is active
 - Uses `@xterm/xterm` in the renderer for proper terminal emulation (ANSI escape code rendering)
 - ResizeObserver on panel + container syncs xterm cols/rows with PTY via IPC on every dimension change
 
@@ -119,7 +119,7 @@ External links open in the default browser (not in-app).
 
 - **node-pty permissions:** After `npm install`, `node-pty` prebuilds (`spawn-helper`, `pty.node`) sometimes lack execute permission on macOS. `postinstall` runs `chmod +x` to fix this. If `posix_spawnp failed` errors occur, check permissions manually:
   `chmod +x node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper node_modules/node-pty/prebuilds/darwin-arm64/pty.node`
-- **Webviews:** Multiple webviews stack via CSS Grid (`grid-area: stack`) in a single-cell grid container with `grid-template-rows/columns: 1fr` and `min-h-0` on the flex chain. Each `PlatformView` uses a `ResizeObserver` to set explicit pixel `width`/`height` on the `<webview>` tag (Electron guest views ignore percentage sizing). `autosize="on"` and `position: absolute; inset: 0` on the webview fill the measured container. `visibility: visible/hidden` toggles which is shown. Inactive webviews keep their navigation state (they stay mounted and running).
+- **Webviews:** All platforms stay mounted inside a `relative flex-1 min-h-0` container (must stay in flex flow — never `absolute inset-0` on the container itself; that regression caused the narrow-strip bug since commit `a39e4cb`). Each `PlatformView` is `absolute inset-0` within that relative parent; inactive views use `display: none`. A `ResizeObserver` on the platform area sets explicit pixel `width`/`height` on the active `<webview>` (Electron guest views ignore percentage sizing). When the CLI panel is open, webviews get `pointer-events: none` and blur on focus so keyboard input reaches xterm/Dye.
 
 ## 5. Verification
 

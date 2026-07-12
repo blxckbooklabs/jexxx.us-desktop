@@ -47,6 +47,8 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>("system");
   const resizingRef = useRef(false);
   const dockDraggingRef = useRef(false);
+  const dockDragPosRef = useRef({ x: 0, y: 0 });
+  const platformAreaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     localStorage.setItem(TERMINAL_DOCK_KEY, terminalDock);
@@ -123,25 +125,49 @@ export default function App() {
     document.body.style.cursor = "grabbing";
   }, []);
 
-  const handleDockDragEnd = useCallback((clientX: number, clientY: number) => {
-    if (!dockDraggingRef.current) return;
-    dockDraggingRef.current = false;
-    document.body.style.userSelect = "";
-    document.body.style.cursor = "";
-    const next = nearestDock(
-      clientX,
-      clientY,
-      window.innerWidth,
-      window.innerHeight,
-    );
-    setTerminalDock(next);
-    setDockPreview(null);
-    window.jexxxus.terminal.focus();
-  }, []);
+  useEffect(() => {
+    window.jexxxus.terminal.setActive(terminalOpen);
+    if (terminalOpen) {
+      document.querySelectorAll("webview").forEach((wv) => {
+        (wv as HTMLElement).blur();
+      });
+      window.jexxxus.terminal.focus();
+    }
+  }, [terminalOpen]);
+
+  useEffect(() => {
+    const area = platformAreaRef.current;
+    if (!area) return;
+
+    const syncActiveWebview = () => {
+      const activeWrapper = area.querySelector(
+        `[data-platform-id="${activePlatform}"]`,
+      );
+      const webview = activeWrapper?.querySelector("webview") as
+        | (HTMLElement & { style: CSSStyleDeclaration })
+        | null;
+      if (!activeWrapper || !webview) return;
+      const { width, height } = area.getBoundingClientRect();
+      const w = Math.floor(width);
+      const h = Math.floor(height);
+      if (w > 0 && h > 0) {
+        webview.style.width = `${w}px`;
+        webview.style.height = `${h}px`;
+      }
+    };
+
+    syncActiveWebview();
+    const observer = new ResizeObserver(() => {
+      requestAnimationFrame(syncActiveWebview);
+    });
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [activePlatform, terminalOpen, terminalDock, terminalSize]);
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (dockDraggingRef.current) {
+        dockDragPosRef.current = { x: e.clientX, y: e.clientY };
         setDockPreview(
           nearestDock(
             e.clientX,
@@ -180,7 +206,12 @@ export default function App() {
         dockDraggingRef.current = false;
         document.body.style.cursor = "";
         document.body.style.userSelect = "";
+        const { x, y } = dockDragPosRef.current;
+        setTerminalDock(
+          nearestDock(x, y, window.innerWidth, window.innerHeight),
+        );
         setDockPreview(null);
+        window.jexxxus.terminal.focus();
       }
     };
 
@@ -299,8 +330,8 @@ export default function App() {
         <TerminalPanel
           dock={terminalDock}
           panelSize={terminalSize}
+          onDockChange={setTerminalDock}
           onDockDragStart={handleDockDragStart}
-          onDockDragEnd={handleDockDragEnd}
           dockPreview={dockPreview}
         />
       </div>
@@ -373,15 +404,10 @@ export default function App() {
   const platforms = window.jexxxus.platforms.list();
   const horizontalDock = isHorizontalDock(terminalDock);
 
-  const platformGrid = (
+  const platformArea = (
     <div
-      className="min-h-0 min-w-0 flex-1"
-      style={{
-        display: "grid",
-        gridTemplateAreas: '"stack"',
-        gridTemplateRows: "1fr",
-        gridTemplateColumns: "1fr",
-      }}
+      ref={platformAreaRef}
+      className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
     >
       {platforms.map((p) => (
         <PlatformView
@@ -389,6 +415,7 @@ export default function App() {
           url={p.url}
           active={p.id === activePlatform}
           platformId={p.id}
+          terminalOpen={terminalOpen}
         />
       ))}
     </div>
@@ -403,7 +430,7 @@ export default function App() {
       {terminalDock === "top" && renderTerminalSection()}
       {terminalDock === "left" && renderTerminalSection()}
 
-      {platformGrid}
+      {platformArea}
 
       {terminalDock === "right" && renderTerminalSection()}
       {terminalDock === "bottom" && renderTerminalSection()}

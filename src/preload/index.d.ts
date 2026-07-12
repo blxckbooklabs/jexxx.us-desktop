@@ -26,6 +26,7 @@ interface JexxxusApi {
     write: (data: string) => void;
     kill: () => Promise<{ success: boolean }>;
     focus: () => Promise<{ success: boolean }>;
+    setActive: (active: boolean) => Promise<{ success: boolean }>;
     resize: (cols: number, rows: number) => Promise<{ success: boolean }>;
     onData: (callback: (data: string) => void) => () => void;
     onExit: (callback: (data: { code: number | null }) => void) => () => void;

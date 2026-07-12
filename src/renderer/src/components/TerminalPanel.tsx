@@ -7,8 +7,8 @@ import type { TerminalDock } from "../../../shared/terminal-dock";
 interface TerminalPanelProps {
   dock: TerminalDock;
   panelSize: number;
-  onDockDragStart?: () => void;
-  onDockDragEnd?: (clientX: number, clientY: number) => void;
+  onDockChange: (dock: TerminalDock) => void;
+  onDockDragStart: () => void;
   dockPreview?: TerminalDock | null;
 }
 
@@ -18,11 +18,18 @@ function blurWebviews(): void {
   });
 }
 
+const DOCK_OPTIONS: { id: TerminalDock; label: string }[] = [
+  { id: "left", label: "L" },
+  { id: "top", label: "T" },
+  { id: "bottom", label: "B" },
+  { id: "right", label: "R" },
+];
+
 export default function TerminalPanel({
   dock,
   panelSize,
+  onDockChange,
   onDockDragStart,
-  onDockDragEnd,
   dockPreview,
 }: TerminalPanelProps) {
   const terminalContainerRef = useRef<HTMLDivElement>(null);
@@ -31,6 +38,13 @@ export default function TerminalPanel({
   const fitRef = useRef<FitAddon | null>(null);
   const [running, setRunning] = useState(false);
   const [restartCount, setRestartCount] = useState(0);
+
+  const focusTerminal = useCallback(() => {
+    blurWebviews();
+    window.jexxxus.terminal.setActive(true);
+    window.jexxxus.terminal.focus();
+    termRef.current?.focus();
+  }, []);
 
   const fitTerminal = useCallback(() => {
     const fitAddon = fitRef.current;
@@ -45,6 +59,8 @@ export default function TerminalPanel({
   }, []);
 
   useEffect(() => {
+    window.jexxxus.terminal.setActive(true);
+
     const term = new Terminal({
       cursorBlink: true,
       cursorStyle: "block",
@@ -85,13 +101,11 @@ export default function TerminalPanel({
       term.open(terminalContainerRef.current);
     }
 
-    blurWebviews();
-    window.jexxxus.terminal.focus();
-    term.focus();
+    focusTerminal();
 
     requestAnimationFrame(() => {
       fitTerminal();
-      term.focus();
+      focusTerminal();
     });
 
     window.jexxxus.terminal.spawn().then((result) => {
@@ -99,7 +113,7 @@ export default function TerminalPanel({
         setRunning(true);
         requestAnimationFrame(() => {
           fitTerminal();
-          term.focus();
+          focusTerminal();
         });
       } else {
         term.write(
@@ -125,8 +139,7 @@ export default function TerminalPanel({
 
     term.attachCustomKeyEventHandler((event) => {
       if (event.type === "keydown") {
-        blurWebviews();
-        window.jexxxus.terminal.focus();
+        focusTerminal();
       }
       return true;
     });
@@ -143,25 +156,21 @@ export default function TerminalPanel({
     }
 
     const panel = panelRef.current;
-    const refocus = () => {
-      blurWebviews();
-      window.jexxxus.terminal.focus();
-      term.focus();
-    };
-    panel?.addEventListener("mousedown", refocus);
+    panel?.addEventListener("mousedown", focusTerminal);
 
     return () => {
+      window.jexxxus.terminal.setActive(false);
       disposeKey.dispose();
       disposeData();
       disposeExit();
       observer.disconnect();
-      panel?.removeEventListener("mousedown", refocus);
+      panel?.removeEventListener("mousedown", focusTerminal);
       window.jexxxus.terminal.kill();
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
     };
-  }, [restartCount, fitTerminal]);
+  }, [restartCount, fitTerminal, focusTerminal]);
 
   useEffect(() => {
     requestAnimationFrame(fitTerminal);
@@ -169,11 +178,8 @@ export default function TerminalPanel({
 
   const handleHeaderMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
-    onDockDragStart?.();
-  };
-
-  const handleHeaderMouseUp = (e: React.MouseEvent) => {
-    onDockDragEnd?.(e.clientX, e.clientY);
+    e.preventDefault();
+    onDockDragStart();
   };
 
   const handleRestart = () => {
@@ -181,10 +187,7 @@ export default function TerminalPanel({
     setRunning(false);
   };
 
-  const dockLabel =
-    dockPreview && dockPreview !== dock
-      ? `→ ${dockPreview}`
-      : "drag to reposition";
+  const previewDock = dockPreview && dockPreview !== dock ? dockPreview : null;
 
   return (
     <div
@@ -193,14 +196,10 @@ export default function TerminalPanel({
       className="relative flex h-full w-full flex-col"
       style={{ background: "var(--bg-primary)" }}
     >
-      <div className="crt-overlay-local" />
-      <div className="grain-overlay-local" />
-
       <div
-        className="relative z-10 flex cursor-grab items-center justify-between border-b px-3 py-2 active:cursor-grabbing"
+        className="relative z-20 flex shrink-0 cursor-grab items-center justify-between border-b px-3 py-2 active:cursor-grabbing"
         style={{ borderColor: "var(--border-color)" }}
         onMouseDown={handleHeaderMouseDown}
-        onMouseUp={handleHeaderMouseUp}
       >
         <div className="flex items-center gap-2">
           <span
@@ -215,31 +214,50 @@ export default function TerminalPanel({
               live
             </span>
           )}
-          <span
-            className="text-[10px] capitalize"
-            style={{ color: "var(--text-faint)" }}
-          >
-            {dockLabel}
-          </span>
+          {previewDock && (
+            <span className="text-[10px] text-jexxxus-pink">
+              → {previewDock}
+            </span>
+          )}
         </div>
-        {!running && (
-          <button
-            onClick={handleRestart}
-            className="cursor-pointer text-xs text-jexxxus-pink hover:underline"
+        <div className="flex items-center gap-2">
+          <div
+            className="flex items-center gap-0.5 rounded-full p-0.5"
+            style={{ background: "var(--bg-inset)" }}
+            onMouseDown={(e) => e.stopPropagation()}
           >
-            Restart
-          </button>
-        )}
+            {DOCK_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                title={`Dock ${opt.id}`}
+                onClick={() => onDockChange(opt.id)}
+                className={`cursor-pointer rounded-full px-2 py-0.5 text-[10px] transition-colors ${
+                  dock === opt.id
+                    ? "bg-jexxxus-pink/25 text-jexxxus-pink"
+                    : "text-white/40 hover:text-white/70"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          {!running && (
+            <button
+              type="button"
+              onClick={handleRestart}
+              className="cursor-pointer text-xs text-jexxxus-pink hover:underline"
+            >
+              Restart
+            </button>
+          )}
+        </div>
       </div>
 
       <div
         ref={terminalContainerRef}
-        className="relative z-10 min-h-0 flex-1 overflow-hidden"
-        onMouseDown={() => {
-          blurWebviews();
-          window.jexxxus.terminal.focus();
-          termRef.current?.focus();
-        }}
+        className="relative z-20 min-h-0 flex-1 overflow-hidden"
+        onMouseDown={focusTerminal}
       />
     </div>
   );

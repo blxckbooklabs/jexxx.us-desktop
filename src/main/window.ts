@@ -1,6 +1,7 @@
 import { BrowserWindow, shell, session } from "electron";
 import { join } from "path";
 import { is } from "@electron-toolkit/utils";
+import { isTerminalInputActive } from "./terminal.js";
 
 export function createMainWindow(): BrowserWindow {
   // Allow webviews to load external URLs and set permissive CORS for
@@ -45,6 +46,12 @@ export function createMainWindow(): BrowserWindow {
   // Zoom shortcuts: Cmd+, Cmd-., Cmd+0 for accessibility
   mainWindow.webContents.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown") return;
+
+    // Webview guests steal keyboard focus; reclaim it for the xterm CLI panel.
+    if (isTerminalInputActive()) {
+      mainWindow.webContents.focus();
+    }
+
     const isCmd = input.meta && !input.control;
     const isZoomIn = isCmd && input.key === "="; // Cmd+= (the key that produces +, or Cmd+Shift+= for explicit +)
     const isZoomOut = isCmd && input.key === "-"; // Cmd+-

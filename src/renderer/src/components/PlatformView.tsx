@@ -1,34 +1,43 @@
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect, useState, useCallback } from "react";
 
 interface PlatformViewProps {
   url: string;
   active: boolean;
   platformId: string;
-}
-
-function syncWebviewSize(
-  container: HTMLElement,
-  webview: HTMLElement & { style: CSSStyleDeclaration },
-): void {
-  const { width, height } = container.getBoundingClientRect();
-  const w = Math.floor(width);
-  const h = Math.floor(height);
-  if (w > 0 && h > 0) {
-    webview.style.width = `${w}px`;
-    webview.style.height = `${h}px`;
-  }
+  /** When true, webviews must not steal keyboard focus from the CLI panel. */
+  terminalOpen: boolean;
+  onMeasure?: (platformId: string, width: number, height: number) => void;
 }
 
 export default function PlatformView({
   url,
   active,
   platformId,
+  terminalOpen,
+  onMeasure,
 }: PlatformViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const webviewRef = useRef<HTMLElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
+
+  const syncWebviewSize = useCallback(() => {
+    const container = containerRef.current;
+    const webview = webviewRef.current as
+      | (HTMLElement & { style: CSSStyleDeclaration })
+      | null;
+    if (!container || !webview) return;
+
+    const { width, height } = container.getBoundingClientRect();
+    const w = Math.floor(width);
+    const h = Math.floor(height);
+    if (w > 0 && h > 0) {
+      webview.style.width = `${w}px`;
+      webview.style.height = `${h}px`;
+      onMeasure?.(platformId, w, h);
+    }
+  }, [onMeasure, platformId]);
 
   useEffect(() => {
     const webview = webviewRef.current;
@@ -38,9 +47,7 @@ export default function PlatformView({
       setLoading(false);
       setError(null);
       setHasLoaded(true);
-      if (containerRef.current) {
-        syncWebviewSize(containerRef.current, webview as HTMLElement & { style: CSSStyleDeclaration });
-      }
+      requestAnimationFrame(syncWebviewSize);
     };
 
     const handleFailLoad = (_e: unknown) => {
@@ -64,45 +71,52 @@ export default function PlatformView({
       if (!hasLoaded) setLoading(true);
     };
 
+    const handleResize = () => {
+      requestAnimationFrame(syncWebviewSize);
+    };
+
+    const handleWebviewFocus = () => {
+      if (terminalOpen) {
+        (webview as HTMLElement).blur();
+        window.jexxxus.terminal.focus();
+      }
+    };
+
     webview.addEventListener("did-finish-load", handleFinishLoad);
     webview.addEventListener("did-fail-load", handleFailLoad);
     webview.addEventListener("did-start-loading", handleDidStartLoading);
+    webview.addEventListener("resize", handleResize);
+    webview.addEventListener("focus", handleWebviewFocus);
 
     return () => {
       webview.removeEventListener("did-finish-load", handleFinishLoad);
       webview.removeEventListener("did-fail-load", handleFailLoad);
       webview.removeEventListener("did-start-loading", handleDidStartLoading);
+      webview.removeEventListener("resize", handleResize);
+      webview.removeEventListener("focus", handleWebviewFocus);
     };
-  }, [hasLoaded, url]);
+  }, [hasLoaded, url, syncWebviewSize, terminalOpen]);
 
   useEffect(() => {
-    const container = containerRef.current;
-    const webview = webviewRef.current;
-    if (!container || !webview) return;
+    if (!active) return;
+    requestAnimationFrame(syncWebviewSize);
+  }, [active, syncWebviewSize]);
 
-    const sync = () =>
-      syncWebviewSize(
-        container,
-        webview as HTMLElement & { style: CSSStyleDeclaration },
-      );
-
-    sync();
-    const observer = new ResizeObserver(() => {
-      requestAnimationFrame(sync);
-    });
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, []);
+  useEffect(() => {
+    if (terminalOpen) {
+      (webviewRef.current as HTMLElement | null)?.blur();
+    }
+  }, [terminalOpen]);
 
   return (
     <div
       ref={containerRef}
       data-platform-id={platformId}
-      className="relative h-full min-h-0 w-full overflow-hidden"
+      className="absolute inset-0 overflow-hidden"
       style={{
-        gridArea: "stack",
         background: "var(--bg-primary)",
-        visibility: active ? "visible" : "hidden",
+        display: active ? "block" : "none",
+        pointerEvents: terminalOpen ? "none" : "auto",
       }}
     >
       {loading && !hasLoaded && (
@@ -144,14 +158,9 @@ export default function PlatformView({
       <webview
         ref={webviewRef as any}
         src={url}
-        autosize={"on" as any}
         tabIndex={-1}
-        style={{
-          position: "absolute",
-          inset: 0,
-          display: "block",
-          border: "none",
-        }}
+        className="block"
+        style={{ width: "100%", height: "100%", border: "none" }}
         allowpopups={"true" as any}
         webpreferences={
           "allowRunningInsecureContent=true,contextIsolation=true,nativeWindowOpen=true" as any
