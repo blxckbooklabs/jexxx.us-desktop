@@ -85,8 +85,10 @@ its own zoom level when you switch tabs.
 
 ### Install notes
 
-> **macOS (DMG):** Open the `.dmg`, drag **JEXXXUS** to Applications. On first
-> launch, right-click → Open if Gatekeeper prompts (unsigned/ad-hoc builds).
+> **macOS (DMG):** Open the `.dmg`, drag **JEXXXUS** (wing6 orb icon) to
+> Applications. The app appears in the Dock with the same orb icon as
+> [jexxx.us](https://jexxx.us). On first launch, right-click → Open if
+> Gatekeeper prompts (unsigned/ad-hoc builds).
 >
 > **macOS (PKG):** Double-click the `.pkg` installer for a guided install to
 > `/Applications`.

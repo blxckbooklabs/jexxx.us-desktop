@@ -83,6 +83,11 @@ src/
 
 - Session-check splash and `LoginScreen` show the floating **wing6 orb** (`assets/wing6_orb.png`, same asset as [jexxx.us](https://jexxx.us) hero + favicon) centered above the JEXXXUS wordmark with `animate-orb-float` and pink drop-shadow.
 
+### Native app icon & name
+
+- **Dock / taskbar / Applications icon:** `build/icon.icns` (macOS), `build/icon.ico` (Windows), `build/icon.png` (Linux) — generated from `jexxx.us/public/images/wing6_orb.png` via `scripts/generate-icons.sh`.
+- **Installed app name:** `JEXXXUS` (`productName` in `electron-builder.yml`; bundle `JEXXXUS.app` on macOS). DMG drag target shows **JEXXXUS** → Applications.
+
 ### Auth Flow
 
 1. App checks for stored Clerk session (cached in memory; keychain in M2)

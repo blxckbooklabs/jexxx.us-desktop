@@ -17,7 +17,10 @@ asarUnpack:
   - node_modules/node-pty/prebuilds/**/*
 mac:
   category: public.app-category.productivity
-  icon: build/icon.icns
+  icon: icon.icns
+  extendInfo:
+    CFBundleDisplayName: JEXXXUS
+    CFBundleName: JEXXXUS
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.inherit.plist
   hardenedRuntime: true
@@ -39,13 +42,20 @@ mac:
         - arm64
 dmg:
   artifactName: JEXXXUS-${version}-${arch}.${ext}
-  title: JEXXXUS ${version}
+  title: JEXXXUS
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications
 pkg:
   artifactName: JEXXXUS-${version}-${arch}.${ext}
   installLocation: /Applications
 win:
-  executableName: jexxxus
-  icon: build/icon.ico
+  executableName: JEXXXUS
+  icon: icon.ico
   target:
     - target: nsis
       arch:
@@ -65,7 +75,10 @@ nsis:
   oneClick: true
   perMachine: false
 linux:
-  icon: build/icon.png
+  icon: icon.png
+  desktop:
+    Name: JEXXXUS
+    StartupWMClass: JEXXXUS
   target:
     - AppImage
     - deb
