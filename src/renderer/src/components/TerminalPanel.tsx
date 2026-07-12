@@ -9,7 +9,6 @@ interface TerminalPanelProps {
   panelSize: number;
   onDockChange: (dock: TerminalDock) => void;
   onDockDragStart: () => void;
-  dockPreview?: TerminalDock | null;
 }
 
 function blurWebviews(): void {
@@ -30,7 +29,6 @@ export default function TerminalPanel({
   panelSize,
   onDockChange,
   onDockDragStart,
-  dockPreview,
 }: TerminalPanelProps) {
   const terminalContainerRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -174,7 +172,7 @@ export default function TerminalPanel({
 
   useEffect(() => {
     requestAnimationFrame(fitTerminal);
-  }, [panelSize, dock, fitTerminal]);
+  }, [panelSize, fitTerminal]);
 
   const handleHeaderMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -186,8 +184,6 @@ export default function TerminalPanel({
     setRestartCount((c) => c + 1);
     setRunning(false);
   };
-
-  const previewDock = dockPreview && dockPreview !== dock ? dockPreview : null;
 
   return (
     <div
@@ -214,11 +210,12 @@ export default function TerminalPanel({
               live
             </span>
           )}
-          {previewDock && (
-            <span className="text-[10px] text-jexxxus-pink">
-              → {previewDock}
-            </span>
-          )}
+          <span
+            className="text-[10px] capitalize"
+            style={{ color: "var(--text-faint)" }}
+          >
+            drag header to reposition
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <div

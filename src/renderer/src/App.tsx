@@ -5,14 +5,17 @@ import ThemeToggle from "./components/ThemeToggle";
 import AccountMenu from "./components/AccountMenu";
 import PlatformView from "./components/PlatformView";
 import TerminalPanel from "./components/TerminalPanel";
+import TerminalDockGuide from "./components/TerminalDockGuide";
 import LoginScreen from "./components/LoginScreen";
 import {
   type TerminalDock,
+  type ContentBounds,
   TERMINAL_SIZE_MIN,
   TERMINAL_SIZE_MAX,
   TERMINAL_SIZE_DEFAULT,
   isHorizontalDock,
   nearestDock,
+  getDockGridStyle,
 } from "../../shared/terminal-dock";
 
 type Theme = "light" | "dark" | "system";
@@ -42,13 +45,25 @@ export default function App() {
   const [terminalDock, setTerminalDock] = useState<TerminalDock>(loadTerminalDock);
   const [terminalSize, setTerminalSize] = useState(loadTerminalSize);
   const [dockPreview, setDockPreview] = useState<TerminalDock | null>(null);
+  const [isDockDragging, setIsDockDragging] = useState(false);
+  const [contentBounds, setContentBounds] = useState<ContentBounds | null>(
+    null,
+  );
   const [authenticated, setAuthenticated] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [theme, setTheme] = useState<Theme>("system");
   const resizingRef = useRef(false);
   const dockDraggingRef = useRef(false);
   const dockDragPosRef = useRef({ x: 0, y: 0 });
+  const contentBoundsRef = useRef<ContentBounds>({
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+  });
+  const dockPreviewRafRef = useRef<number | null>(null);
   const platformAreaRef = useRef<HTMLDivElement>(null);
+  const contentAreaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     localStorage.setItem(TERMINAL_DOCK_KEY, terminalDock);
@@ -121,8 +136,24 @@ export default function App() {
 
   const handleDockDragStart = useCallback(() => {
     dockDraggingRef.current = true;
+    setIsDockDragging(true);
+    setDockPreview(terminalDock);
     document.body.style.userSelect = "none";
     document.body.style.cursor = "grabbing";
+  }, [terminalDock]);
+
+  const syncContentBounds = useCallback(() => {
+    const el = contentAreaRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const bounds: ContentBounds = {
+      left: rect.left,
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+    };
+    contentBoundsRef.current = bounds;
+    setContentBounds(bounds);
   }, []);
 
   useEffect(() => {
@@ -134,6 +165,17 @@ export default function App() {
       window.jexxxus.terminal.focus();
     }
   }, [terminalOpen]);
+
+  useEffect(() => {
+    const el = contentAreaRef.current;
+    if (!el) return;
+    syncContentBounds();
+    const observer = new ResizeObserver(() => {
+      requestAnimationFrame(syncContentBounds);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [syncContentBounds, terminalOpen, terminalDock, terminalSize]);
 
   useEffect(() => {
     const area = platformAreaRef.current;
@@ -168,30 +210,30 @@ export default function App() {
     const handleMouseMove = (e: MouseEvent) => {
       if (dockDraggingRef.current) {
         dockDragPosRef.current = { x: e.clientX, y: e.clientY };
-        setDockPreview(
-          nearestDock(
-            e.clientX,
-            e.clientY,
-            window.innerWidth,
-            window.innerHeight,
-          ),
-        );
+        if (dockPreviewRafRef.current !== null) {
+          cancelAnimationFrame(dockPreviewRafRef.current);
+        }
+        dockPreviewRafRef.current = requestAnimationFrame(() => {
+          dockPreviewRafRef.current = null;
+          const bounds = contentBoundsRef.current;
+          const next = nearestDock(e.clientX, e.clientY, bounds);
+          setDockPreview((prev) => (prev === next ? prev : next));
+        });
         return;
       }
 
       if (!resizingRef.current) return;
 
+      const bounds = contentBoundsRef.current;
       if (isHorizontalDock(terminalDock)) {
-        const fromTop = e.clientY;
-        const fromBottom = window.innerHeight - e.clientY;
-        const next =
-          terminalDock === "top" ? fromTop : fromBottom;
+        const fromTop = e.clientY - bounds.top;
+        const fromBottom = bounds.bottom - e.clientY;
+        const next = terminalDock === "top" ? fromTop : fromBottom;
         setTerminalSize(clampTerminalSize(next));
       } else {
-        const fromLeft = e.clientX;
-        const fromRight = window.innerWidth - e.clientX;
-        const next =
-          terminalDock === "left" ? fromLeft : fromRight;
+        const fromLeft = e.clientX - bounds.left;
+        const fromRight = bounds.right - e.clientX;
+        const next = terminalDock === "left" ? fromLeft : fromRight;
         setTerminalSize(clampTerminalSize(next));
       }
     };
@@ -204,14 +246,22 @@ export default function App() {
       }
       if (dockDraggingRef.current) {
         dockDraggingRef.current = false;
+        setIsDockDragging(false);
         document.body.style.cursor = "";
         document.body.style.userSelect = "";
+        if (dockPreviewRafRef.current !== null) {
+          cancelAnimationFrame(dockPreviewRafRef.current);
+          dockPreviewRafRef.current = null;
+        }
         const { x, y } = dockDragPosRef.current;
-        setTerminalDock(
-          nearestDock(x, y, window.innerWidth, window.innerHeight),
-        );
+        const next = nearestDock(x, y, contentBoundsRef.current);
+        if (next !== terminalDock) {
+          setTerminalDock(next);
+        }
         setDockPreview(null);
-        window.jexxxus.terminal.focus();
+        requestAnimationFrame(() => {
+          window.jexxxus.terminal.focus();
+        });
       }
     };
 
@@ -291,84 +341,6 @@ export default function App() {
     prevAuthenticated.current = authenticated;
   }, [authenticated]);
 
-  const renderTerminalSection = () => {
-    if (!terminalOpen) return null;
-
-    const isHorizontal = isHorizontalDock(terminalDock);
-    const resizeHandle = (
-      <div
-        onMouseDown={handleResizeMouseDown}
-        className={`shrink-0 transition-colors hover:bg-jexxxus-pink/40 ${
-          isHorizontal
-            ? "h-1 cursor-row-resize"
-            : "w-1 cursor-col-resize"
-        }`}
-        style={{ background: "var(--border-color)" }}
-      />
-    );
-
-    const borderClass =
-      terminalDock === "left"
-        ? "border-r"
-        : terminalDock === "right"
-          ? "border-l"
-          : terminalDock === "top"
-            ? "border-b"
-            : "border-t";
-
-    const terminalShell = (
-      <div
-        className={`shrink-0 overflow-hidden ${isHorizontal ? "w-full" : "h-full"} ${borderClass}`}
-        style={{
-          ...(isHorizontal
-            ? { height: `${terminalSize}px` }
-            : { width: `${terminalSize}px` }),
-          background: "var(--bg-primary)",
-          borderColor: "var(--border-color)",
-        }}
-      >
-        <TerminalPanel
-          dock={terminalDock}
-          panelSize={terminalSize}
-          onDockChange={setTerminalDock}
-          onDockDragStart={handleDockDragStart}
-          dockPreview={dockPreview}
-        />
-      </div>
-    );
-
-    if (terminalDock === "top") {
-      return (
-        <>
-          {terminalShell}
-          {resizeHandle}
-        </>
-      );
-    }
-    if (terminalDock === "bottom") {
-      return (
-        <>
-          {resizeHandle}
-          {terminalShell}
-        </>
-      );
-    }
-    if (terminalDock === "left") {
-      return (
-        <>
-          {terminalShell}
-          {resizeHandle}
-        </>
-      );
-    }
-    return (
-      <>
-        {resizeHandle}
-        {terminalShell}
-      </>
-    );
-  };
-
   if (authChecking) {
     return (
       <div
@@ -404,36 +376,66 @@ export default function App() {
   const platforms = window.jexxxus.platforms.list();
   const horizontalDock = isHorizontalDock(terminalDock);
 
-  const platformArea = (
-    <div
-      ref={platformAreaRef}
-      className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
-    >
-      {platforms.map((p) => (
-        <PlatformView
-          key={p.id}
-          url={p.url}
-          active={p.id === activePlatform}
-          platformId={p.id}
-          terminalOpen={terminalOpen}
-        />
-      ))}
-    </div>
-  );
-
   const mainContent = (
     <div
-      className={`flex min-h-0 min-w-0 flex-1 ${
-        horizontalDock ? "flex-col" : "flex-row"
-      }`}
+      ref={contentAreaRef}
+      className="relative min-h-0 min-w-0 flex-1"
+      style={getDockGridStyle(terminalDock, terminalSize, terminalOpen)}
     >
-      {terminalDock === "top" && renderTerminalSection()}
-      {terminalDock === "left" && renderTerminalSection()}
+      <div
+        ref={platformAreaRef}
+        className="relative min-h-0 min-w-0 overflow-hidden"
+        style={{ gridArea: "platform" }}
+      >
+        {platforms.map((p) => (
+          <PlatformView
+            key={p.id}
+            url={p.url}
+            active={p.id === activePlatform}
+            platformId={p.id}
+            terminalOpen={terminalOpen}
+          />
+        ))}
+      </div>
 
-      {platformArea}
+      {terminalOpen && (
+        <>
+          <div
+            onMouseDown={handleResizeMouseDown}
+            className={`transition-opacity hover:opacity-100 ${
+              horizontalDock ? "cursor-row-resize" : "cursor-col-resize"
+            } ${isDockDragging ? "opacity-40" : "opacity-70"}`}
+            style={{
+              gridArea: "resize",
+              background: "var(--border-color)",
+            }}
+          >
+            <div className="vhs-rainbow-strip h-full w-full opacity-60" />
+          </div>
+          <div
+            className="min-h-0 min-w-0 overflow-hidden"
+            style={{
+              gridArea: "terminal",
+              background: "var(--bg-primary)",
+            }}
+          >
+            <TerminalPanel
+              key="jexxxus-cli-terminal"
+              dock={terminalDock}
+              panelSize={terminalSize}
+              onDockChange={setTerminalDock}
+              onDockDragStart={handleDockDragStart}
+            />
+          </div>
+        </>
+      )}
 
-      {terminalDock === "right" && renderTerminalSection()}
-      {terminalDock === "bottom" && renderTerminalSection()}
+      <TerminalDockGuide
+        dock={dockPreview ?? terminalDock}
+        bounds={contentBounds}
+        terminalSize={terminalSize}
+        visible={isDockDragging && dockPreview !== null}
+      />
     </div>
   );
 

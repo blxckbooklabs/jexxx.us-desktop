@@ -96,7 +96,8 @@ External links open in the default browser (not in-app).
 ### CLI Terminal
 
 - Pull-out panel (toggle via sidebar terminal icon); dock to **right**, **left**, **top**, or **bottom**
-- Drag the **JEXXXUS CLI** header to snap the panel to any screen edge; position persists in `localStorage`
+- Drag the **JEXXXUS CLI** header to snap the panel to any screen edge; a VHS rainbow split-line previews the drop zone; position persists in `localStorage`
+- Terminal uses a **stable CSS Grid cell** (`key="jexxxus-cli-terminal"`) so dock changes never remount the PTY (prevents flicker)
 - Edge resize handle adjusts width (left/right) or height (top/bottom); size persists in `localStorage`
 - Spawns the `jexxxus` CLI binary via node-pty (node + script path)
 - Streams stdout/stderr to renderer via IPC (with ANSI sequences preserved for xterm.js)
