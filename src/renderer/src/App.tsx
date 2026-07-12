@@ -107,16 +107,15 @@ export default function App() {
         target.tagName === "TEXTAREA" ||
         target.getAttribute("contenteditable") === "true";
 
-      // Helper: find the currently visible webview
+      // Find the webview inside the currently-active platform wrapper
       const getActiveWebview = (): any => {
-        const webviews = document.querySelectorAll("webview");
-        for (const wv of webviews) {
-          const parent = wv.parentElement;
-          if (parent && parent.style.display !== "none") {
-            return wv as any;
-          }
+        try {
+          const wrapper = document.querySelector(`[data-platform-id="${activePlatform}"]`);
+          if (!wrapper) return null;
+          return wrapper.querySelector("webview");
+        } catch {
+          return null;
         }
-        return null;
       };
 
       // Cmd+R / Ctrl+R — reload active webview
@@ -150,9 +149,6 @@ export default function App() {
         getActiveWebview()?.goForward?.();
         return;
       }
-
-      // Cmd+K and / — pass through to webview (BLXCKBOOK/NXT command palette, search)
-      // These are handled by the webview itself, so we don't preventDefault
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -214,6 +210,7 @@ export default function App() {
                 key={p.id}
                 url={p.url}
                 active={p.id === activePlatform}
+                platformId={p.id}
               />
             ))}
           </div>

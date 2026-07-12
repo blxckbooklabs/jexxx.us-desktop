@@ -154,8 +154,10 @@ ipcMain.handle("auth:logout", async () => {
   try {
     const ses = session.defaultSession;
     const cookies = await ses.cookies.get({ domain: ".jexxx.us" });
+    // Clear all Clerk-related cookies: __clerk_db_jwt, __session, __client, etc.
+    const clerkCookieNames = ["__clerk_db_jwt", "__session", "__client", "client-uat", "client-preloaded-state"];
     for (const cookie of cookies) {
-      if (cookie.name === "__clerk_db_jwt") {
+      if (clerkCookieNames.includes(cookie.name)) {
         await ses.cookies.remove(`https://${cookie.domain}${cookie.path}`, cookie.name);
       }
     }

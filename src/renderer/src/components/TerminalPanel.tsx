@@ -5,12 +5,16 @@ export default function TerminalPanel() {
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
   const outputRef = useRef<HTMLDivElement>(null);
-  const spawnedRef = useRef(false);
+  const [spawned, setSpawned] = useState(false);
+
+  // Kill PTY on unmount
+  useEffect(() => () => {
+    window.jexxxus.terminal.kill();
+  }, []);
 
   useEffect(() => {
-    // Prevent double-spawn in React StrictMode
-    if (spawnedRef.current) return;
-    spawnedRef.current = true;
+    if (spawned) return;
+    setSpawned(true);
 
     window.jexxxus.terminal.spawn().then((result) => {
       if (result.success) setRunning(true);
@@ -23,8 +27,9 @@ export default function TerminalPanel() {
     window.jexxxus.terminal.onExit(() => {
       setRunning(false);
       setOutput((prev) => prev + "\n\r[CLI exited]\n\r");
+      setSpawned(false); // allow re-spawn after exit
     });
-  }, []);
+  }, [spawned]);
 
   useEffect(() => {
     if (outputRef.current) {
@@ -41,11 +46,9 @@ export default function TerminalPanel() {
   };
 
   const handleRestart = () => {
+    window.jexxxus.terminal.kill();
+    setSpawned(false);
     setOutput("");
-    setRunning(false);
-    window.jexxxus.terminal.spawn().then((result) => {
-      if (result.success) setRunning(true);
-    });
   };
 
   return (
@@ -80,9 +83,11 @@ export default function TerminalPanel() {
         className="terminal-output relative z-10 flex-1 overflow-y-auto px-3 py-2"
         style={{ color: "var(--text-primary)" }}
       >
-        {output || (output.length === 0 && (
+        {output ? (
+          <pre className="whitespace-pre-wrap">{output}</pre>
+        ) : (
           <span style={{ color: "var(--text-faint)" }}>Starting JEXXXUS CLI…</span>
-        ))}
+        )}
       </div>
 
       {/* Input line */}
@@ -94,7 +99,7 @@ export default function TerminalPanel() {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           disabled={!running}
-          className="flex-1 bg-transparent text-xs outline-none disabled:opacity-30"
+          className={`flex-1 bg-transparent text-xs outline-none disabled:opacity-30 placeholder:text-white/30 dark:placeholder:text-white/30 light:placeholder:text-black/30`}
           style={{ color: "var(--text-primary)" }}
           placeholder={running ? "Type a command…" : "CLI not running"}
           autoFocus

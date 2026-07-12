@@ -21,7 +21,7 @@ export const PLATFORMS: readonly PlatformConfig[] = [
   {
     id: "blxckchat",
     label: "BLXCKCHAT",
-    url: "https://blxckchat.jexxx.us",
+    url: "https://blxckchat.jexxx.us/chat",
     icon: "message-circle",
     description: "AI agent chat terminal",
   },

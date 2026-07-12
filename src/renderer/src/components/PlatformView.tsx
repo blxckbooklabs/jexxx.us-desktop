@@ -3,9 +3,10 @@ import { useRef, useEffect, useState } from "react";
 interface PlatformViewProps {
   url: string;
   active: boolean;
+  platformId: string;
 }
 
-export default function PlatformView({ url, active }: PlatformViewProps) {
+export default function PlatformView({ url, active, platformId }: PlatformViewProps) {
   const webviewRef = useRef<HTMLElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +47,7 @@ export default function PlatformView({ url, active }: PlatformViewProps) {
 
   return (
     <div
+      data-platform-id={platformId}
       className="relative h-full w-full"
       style={{
         background: "var(--bg-primary)",

@@ -41,7 +41,7 @@ const api = {
       [
         { id: "blxckbook", label: "BLXCKBOOK", url: "https://dxsh.blxckbook.jexxx.us" },
         { id: "nxt", label: "NXT.spread", url: "https://dxsh.nxt.jexxx.us" },
-        { id: "blxckchat", label: "BLXCKCHAT", url: "https://blxckchat.jexxx.us" },
+        { id: "blxckchat", label: "BLXCKCHAT", url: "https://blxckchat.jexxx.us/chat" },
         { id: "tv", label: "JEXXXUS | TV", url: "https://tv.jexxx.us" },
         { id: "veil", label: "VEIL", url: "https://veil.jexxx.us" },
         { id: "music", label: "JEXXXUS | Music", url: "https://music.jexxx.us" },

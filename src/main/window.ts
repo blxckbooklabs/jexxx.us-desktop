@@ -42,6 +42,28 @@ export function createMainWindow(): BrowserWindow {
     },
   });
 
+  // Zoom shortcuts: Cmd+, Cmd-., Cmd+0 for accessibility
+  mainWindow.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown") return;
+    const isCmd = input.meta && !input.control;
+    const isZoomIn = isCmd && input.key === "=" && input.shift; // Cmd+Shift+=
+    const isZoomOut = isCmd && (input.key === "-" || input.key === "="); // Cmd+- or Cmd+= (no shift)
+    const isReset = isCmd && (input.key === "0" || input.key === ")" ); // Cmd+0
+
+    if (isZoomIn) {
+      event.preventDefault();
+      const zoom = mainWindow.webContents.getZoomFactor();
+      mainWindow.webContents.setZoomFactor(Math.min(2.0, zoom + 0.1));
+    } else if (isZoomOut) {
+      event.preventDefault();
+      const zoom = mainWindow.webContents.getZoomFactor();
+      mainWindow.webContents.setZoomFactor(Math.max(0.5, zoom - 0.1));
+    } else if (isReset) {
+      event.preventDefault();
+      mainWindow.webContents.setZoomFactor(1.0);
+    }
+  });
+
   mainWindow.on("ready-to-show", () => {
     mainWindow.show();
   });
