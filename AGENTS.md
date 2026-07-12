@@ -33,7 +33,10 @@ Owned by the JEXXXUS desktop engineering team.
 - **Terminal:** node-pty spawn of bundled `jexxxus` CLI (`resources/jexxxus-cli` →
   `extraResources/jexxxus-cli` at runtime). Packaged builds use
   `ELECTRON_RUN_AS_NODE=1` on `process.execPath` so the TUI works without a
-  system Node install. Falls back to global `jexxxus` when bundled CLI is absent
+  system Node install. The bundled CLI must parse `process.argv.slice(2)` (not
+  default Commander argv) so the script path is not mistaken for a one-shot
+  `[prompt]` — otherwise the panel runs a single LLM turn and exits instead of
+  the BLXCKCHAT TUI. Falls back to global `jexxxus` when bundled CLI is absent
   (dev). TUI offers **Install JEXXXUS | CLI** (`npm install -g`) when spawn fails
   and no global CLI is detected.
   - **Gotcha:** node-pty's `spawn-helper` binary needs `+x` after `npm install` (fixed in `postinstall`)
