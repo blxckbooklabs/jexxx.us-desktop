@@ -9,19 +9,18 @@ import {
   savePlatformZoom,
 } from "../../../shared/platform-zoom";
 
-type WebviewZoomable = {
-  setZoomFactor?: (factor: number) => void;
-  getZoomFactor?: () => number;
-};
+import { safeWebviewCall, type WebviewTag } from "../lib/webview";
 
 export function applyWebviewZoom(
-  webview: WebviewZoomable | null | undefined,
+  webview: WebviewTag | null | undefined,
   zoom: number,
 ): void {
   if (!webview?.setZoomFactor) return;
   const next = clampZoom(zoom);
-  if (webview.getZoomFactor?.() === next) return;
-  webview.setZoomFactor(next);
+  safeWebviewCall(webview, (wv) => {
+    if (wv.getZoomFactor?.() === next) return;
+    wv.setZoomFactor?.(next);
+  });
 }
 
 export function usePlatformZoom() {

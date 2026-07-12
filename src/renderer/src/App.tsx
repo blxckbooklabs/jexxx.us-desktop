@@ -11,6 +11,7 @@ import {
   applyWebviewZoom,
   usePlatformZoom,
 } from "./hooks/usePlatformZoom";
+import { safeWebviewCall, type WebviewTag } from "./lib/webview";
 import {
   type TerminalDock,
   type ContentBounds,
@@ -200,12 +201,9 @@ export default function App() {
     const wrapper = document.querySelector(
       `[data-platform-id="${activePlatform}"]`,
     );
-    const webview = wrapper?.querySelector("webview");
-    applyWebviewZoom(
-      webview as { setZoomFactor?: (f: number) => void; getZoomFactor?: () => number },
-      getZoom(activePlatform),
-    );
-  }, [activePlatform, platformZoom, getZoom]);
+    const webview = wrapper?.querySelector("webview") as WebviewTag | null;
+    applyWebviewZoom(webview, getZoom(activePlatform));
+  }, [activePlatform, platformZoom, getZoom, webviewsReady]);
 
   useEffect(() => {
     const el = contentAreaRef.current;
@@ -361,29 +359,39 @@ export default function App() {
 
       if ((e.metaKey || e.ctrlKey) && e.key === "r") {
         e.preventDefault();
-        getActiveWebview()?.reload?.();
+        safeWebviewCall(getActiveWebview() as WebviewTag | null, (wv) =>
+          wv.reload?.(),
+        );
         return;
       }
 
       if (e.metaKey && e.key === "[") {
         e.preventDefault();
-        getActiveWebview()?.goBack?.();
+        safeWebviewCall(getActiveWebview() as WebviewTag | null, (wv) =>
+          wv.goBack?.(),
+        );
         return;
       }
       if (e.metaKey && e.key === "]") {
         e.preventDefault();
-        getActiveWebview()?.goForward?.();
+        safeWebviewCall(getActiveWebview() as WebviewTag | null, (wv) =>
+          wv.goForward?.(),
+        );
         return;
       }
 
       if (e.metaKey && e.key === "ArrowLeft" && !isTyping) {
         e.preventDefault();
-        getActiveWebview()?.goBack?.();
+        safeWebviewCall(getActiveWebview() as WebviewTag | null, (wv) =>
+          wv.goBack?.(),
+        );
         return;
       }
       if (e.metaKey && e.key === "ArrowRight" && !isTyping) {
         e.preventDefault();
-        getActiveWebview()?.goForward?.();
+        safeWebviewCall(getActiveWebview() as WebviewTag | null, (wv) =>
+          wv.goForward?.(),
+        );
         return;
       }
     };
@@ -412,17 +420,13 @@ export default function App() {
       if (w <= 0 || h <= 0) return;
 
       area.querySelectorAll("webview").forEach((node) => {
-        const webview = node as HTMLElement & {
-          style: CSSStyleDeclaration;
-          reload?: () => void;
-        };
+        const webview = node as HTMLElement & { style: CSSStyleDeclaration };
         webview.style.position = "absolute";
         webview.style.top = "0";
         webview.style.left = "0";
         webview.style.width = `${w}px`;
         webview.style.height = `${h}px`;
         webview.style.display = "flex";
-        webview.reload?.();
       });
     });
   }, [authenticated, webviewsReady, syncContentBounds]);

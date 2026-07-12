@@ -1,4 +1,5 @@
 import { useRef, useEffect, useState, useCallback } from "react";
+import { safeWebviewCall, type WebviewTag } from "../lib/webview";
 
 interface PlatformViewProps {
   url: string;
@@ -9,14 +10,6 @@ interface PlatformViewProps {
   loadEnabled: boolean;
 }
 
-type WebviewElement = HTMLElement & {
-  style: CSSStyleDeclaration;
-  insertCSS?: (css: string) => void;
-  executeJavaScript?: (code: string) => void;
-  setZoomFactor?: (factor: number) => void;
-  getZoomFactor?: () => number;
-};
-
 const VIEWPORT_FIX_CSS = `
   html, body {
     height: 100% !important;
@@ -25,7 +18,7 @@ const VIEWPORT_FIX_CSS = `
   }
 `;
 
-function applyWebviewBounds(webview: WebviewElement, width: number, height: number): void {
+function applyWebviewBounds(webview: WebviewTag, width: number, height: number): void {
   if (width <= 0 || height <= 0) return;
   webview.style.position = "absolute";
   webview.style.top = "0";
@@ -45,10 +38,11 @@ export default function PlatformView({
   loadEnabled,
 }: PlatformViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const webviewRef = useRef<WebviewElement | null>(null);
+  const webviewRef = useRef<WebviewTag | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [guestReady, setGuestReady] = useState(false);
 
   const syncWebviewSize = useCallback(() => {
     const container = containerRef.current;
@@ -59,33 +53,39 @@ export default function PlatformView({
     applyWebviewBounds(webview, Math.floor(width), Math.floor(height));
   }, []);
 
-  const applyGuestViewportFix = useCallback(() => {
+  const applyGuestApis = useCallback(() => {
     const webview = webviewRef.current;
     if (!webview) return;
-    try {
-      webview.insertCSS?.(VIEWPORT_FIX_CSS);
-    } catch {
-      /* guest not ready */
-    }
-    if (webview.setZoomFactor) {
-      webview.setZoomFactor(zoomFactor);
-    }
     syncWebviewSize();
+    safeWebviewCall(webview, (wv) => {
+      wv.insertCSS?.(VIEWPORT_FIX_CSS);
+      if (wv.getZoomFactor?.() !== zoomFactor) {
+        wv.setZoomFactor?.(zoomFactor);
+      }
+    });
   }, [syncWebviewSize, zoomFactor]);
 
   useEffect(() => {
+    setGuestReady(false);
+    setHasLoaded(false);
+    setError(null);
+    setLoading(loadEnabled);
+  }, [loadEnabled, url]);
+
+  useEffect(() => {
     const webview = webviewRef.current;
-    if (!webview) return;
+    if (!webview || !loadEnabled) return;
 
     const handleDomReady = () => {
-      applyGuestViewportFix();
+      setGuestReady(true);
+      applyGuestApis();
     };
 
     const handleFinishLoad = () => {
       setLoading(false);
       setError(null);
       setHasLoaded(true);
-      applyGuestViewportFix();
+      applyGuestApis();
     };
 
     const handleFailLoad = (_e: unknown) => {
@@ -121,7 +121,6 @@ export default function PlatformView({
     };
 
     webview.addEventListener("dom-ready", handleDomReady);
-    webview.addEventListener("did-attach", handleDomReady);
     webview.addEventListener("did-finish-load", handleFinishLoad);
     webview.addEventListener("did-fail-load", handleFailLoad);
     webview.addEventListener("did-start-loading", handleDidStartLoading);
@@ -130,14 +129,20 @@ export default function PlatformView({
 
     return () => {
       webview.removeEventListener("dom-ready", handleDomReady);
-      webview.removeEventListener("did-attach", handleDomReady);
       webview.removeEventListener("did-finish-load", handleFinishLoad);
       webview.removeEventListener("did-fail-load", handleFailLoad);
       webview.removeEventListener("did-start-loading", handleDidStartLoading);
       webview.removeEventListener("resize", handleResize);
       webview.removeEventListener("focus", handleWebviewFocus);
     };
-  }, [hasLoaded, url, syncWebviewSize, terminalOpen, applyGuestViewportFix]);
+  }, [
+    hasLoaded,
+    url,
+    loadEnabled,
+    syncWebviewSize,
+    terminalOpen,
+    applyGuestApis,
+  ]);
 
   useEffect(() => {
     if (!loadEnabled) return;
@@ -163,11 +168,14 @@ export default function PlatformView({
   }, [terminalOpen]);
 
   useEffect(() => {
+    if (!guestReady || !loadEnabled) return;
     const webview = webviewRef.current;
     if (!webview?.setZoomFactor) return;
-    if (webview.getZoomFactor?.() === zoomFactor) return;
-    webview.setZoomFactor(zoomFactor);
-  }, [zoomFactor]);
+    safeWebviewCall(webview, (wv) => {
+      if (wv.getZoomFactor?.() === zoomFactor) return;
+      wv.setZoomFactor?.(zoomFactor);
+    });
+  }, [guestReady, loadEnabled, zoomFactor]);
 
   return (
     <div
@@ -181,7 +189,7 @@ export default function PlatformView({
         pointerEvents: active && !terminalOpen ? "auto" : "none",
       }}
     >
-      {loading && !hasLoaded && active && (
+      {loading && !hasLoaded && active && loadEnabled && (
         <div
           className="absolute inset-0 z-10 flex items-center justify-center"
           style={{ background: "var(--bg-primary)" }}
@@ -208,8 +216,7 @@ export default function PlatformView({
               onClick={() => {
                 setLoading(true);
                 setError(null);
-                (webviewRef.current as WebviewElement & { reload?: () => void })
-                  ?.reload?.();
+                safeWebviewCall(webviewRef.current, (wv) => wv.reload?.());
               }}
               className="mt-2 rounded-full bg-jexxxus-pink/15 px-4 py-1.5 text-xs text-jexxxus-pink hover:bg-jexxxus-pink/25"
             >
@@ -220,7 +227,7 @@ export default function PlatformView({
       )}
       <webview
         ref={(node) => {
-          webviewRef.current = node as WebviewElement | null;
+          webviewRef.current = node as WebviewTag | null;
         }}
         src={loadEnabled ? url : "about:blank"}
         partition="persist:default"
