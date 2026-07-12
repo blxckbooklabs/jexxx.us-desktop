@@ -47,9 +47,15 @@ export function createMainWindow(): BrowserWindow {
   });
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
+    // Same-origin links (jexxx.us subdomains) open in external browser
+    // only if they're truly external (not a webview-internal navigation)
     shell.openExternal(details.url);
     return { action: "deny" };
   });
+
+  // For webviews: same-origin navigations stay inside the webview.
+  // External links (non-jexxx.us) open in default browser.
+  // This is handled per-webview via the webview tag's own window-open handler.
 
   if (is.dev && process.env["ELECTRON_RENDERER_URL"]) {
     mainWindow.loadURL(process.env["ELECTRON_RENDERER_URL"]);

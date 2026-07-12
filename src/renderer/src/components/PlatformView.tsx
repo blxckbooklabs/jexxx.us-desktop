@@ -2,17 +2,14 @@ import { useRef, useEffect, useState } from "react";
 
 interface PlatformViewProps {
   url: string;
+  active: boolean;
 }
 
-export default function PlatformView({ url }: PlatformViewProps) {
+export default function PlatformView({ url, active }: PlatformViewProps) {
   const webviewRef = useRef<HTMLElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setLoading(true);
-    setError(null);
-  }, [url]);
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   useEffect(() => {
     const webview = webviewRef.current;
@@ -21,11 +18,10 @@ export default function PlatformView({ url }: PlatformViewProps) {
     const handleFinishLoad = () => {
       setLoading(false);
       setError(null);
+      setHasLoaded(true);
     };
 
     const handleFailLoad = (_e: unknown) => {
-      // did-fail-load fires for sub-resources too; only show error if
-      // the main frame failed (isMainFrame = true)
       const event = _e as { isMainFrame?: boolean; errorDescription?: string };
       if (event?.isMainFrame) {
         setLoading(false);
@@ -34,10 +30,9 @@ export default function PlatformView({ url }: PlatformViewProps) {
     };
 
     const handleDidStartLoading = () => {
-      setLoading(true);
+      if (!hasLoaded) setLoading(true);
     };
 
-    // Electron webview events — must use addEventListener, not React props
     webview.addEventListener("did-finish-load", handleFinishLoad);
     webview.addEventListener("did-fail-load", handleFailLoad);
     webview.addEventListener("did-start-loading", handleDidStartLoading);
@@ -47,23 +42,29 @@ export default function PlatformView({ url }: PlatformViewProps) {
       webview.removeEventListener("did-fail-load", handleFailLoad);
       webview.removeEventListener("did-start-loading", handleDidStartLoading);
     };
-  }, [url]);
+  }, [hasLoaded]);
 
   return (
-    <div className="relative h-full w-full bg-[#0a0a0f]">
-      {loading && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#0a0a0f]">
+    <div
+      className="relative h-full w-full"
+      style={{
+        background: "var(--bg-primary)",
+        display: active ? "block" : "none",
+      }}
+    >
+      {loading && !hasLoaded && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center" style={{ background: "var(--bg-primary)" }}>
           <div className="flex flex-col items-center gap-3">
             <div className="h-8 w-8 animate-spin rounded-full border-2 border-jexxxus-pink/30 border-t-jexxxus-pink" />
-            <div className="text-xs text-white/40">Loading…</div>
+            <div className="text-xs" style={{ color: "var(--text-faint)" }}>Loading…</div>
           </div>
         </div>
       )}
       {error && !loading && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#0a0a0f]">
+        <div className="absolute inset-0 z-10 flex items-center justify-center" style={{ background: "var(--bg-primary)" }}>
           <div className="flex flex-col items-center gap-3">
             <div className="text-sm text-red-400/80">Failed to load page</div>
-            <div className="text-xs text-white/30">{error}</div>
+            <div className="text-xs" style={{ color: "var(--text-faint)" }}>{error}</div>
             <button
               onClick={() => {
                 setLoading(true);
@@ -82,7 +83,7 @@ export default function PlatformView({ url }: PlatformViewProps) {
         src={url}
         className="h-full w-full"
         allowpopups={"true" as any}
-        webpreferences={"allowRunningInsecureContent=true,contextIsolation=true" as any}
+        webpreferences={"allowRunningInsecureContent=true,contextIsolation=true,nativeWindowOpen=true" as any}
       />
     </div>
   );

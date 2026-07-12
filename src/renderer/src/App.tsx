@@ -29,9 +29,8 @@ export default function App() {
     if (theme === "light") {
       root.classList.add("light");
     } else if (theme === "dark") {
-      // dark is the default (no class needed — :root is dark)
+      // dark is the default (no class needed)
     }
-    // system: check OS preference
     if (theme === "system") {
       const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
       if (!prefersDark) {
@@ -40,7 +39,6 @@ export default function App() {
     }
   }, [theme]);
 
-  // Listen for OS theme changes when in system mode
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const handler = () => {
@@ -54,12 +52,11 @@ export default function App() {
     return () => mq.removeEventListener("change", handler);
   }, [theme]);
 
-  // Theme sync — listen for changes from webview cookie monitoring
   useEffect(() => {
-    window.jexxxus.theme.get().then((t) => {
+    window.jexxxus.theme.get().then((t: Theme) => {
       if (t) setTheme(t);
     });
-    window.jexxxus.theme.onChange((t) => {
+    window.jexxxus.theme.onChange((t: Theme) => {
       setTheme(t);
     });
   }, []);
@@ -73,7 +70,6 @@ export default function App() {
     });
   }, []);
 
-  // Terminal resize drag handler
   const handleMouseDown = useCallback(() => {
     draggingRef.current = true;
     document.body.style.cursor = "col-resize";
@@ -101,6 +97,67 @@ export default function App() {
     };
   }, []);
 
+  // Browser keyboard shortcuts — only when NOT typing in the terminal
+  useEffect(() => {
+    if (!authenticated) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      const isTyping =
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.getAttribute("contenteditable") === "true";
+
+      // Helper: find the currently visible webview
+      const getActiveWebview = (): any => {
+        const webviews = document.querySelectorAll("webview");
+        for (const wv of webviews) {
+          const parent = wv.parentElement;
+          if (parent && parent.style.display !== "none") {
+            return wv as any;
+          }
+        }
+        return null;
+      };
+
+      // Cmd+R / Ctrl+R — reload active webview
+      if ((e.metaKey || e.ctrlKey) && e.key === "r") {
+        e.preventDefault();
+        getActiveWebview()?.reload?.();
+        return;
+      }
+
+      // Cmd+[ — back
+      if (e.metaKey && e.key === "[") {
+        e.preventDefault();
+        getActiveWebview()?.goBack?.();
+        return;
+      }
+      // Cmd+] — forward
+      if (e.metaKey && e.key === "]") {
+        e.preventDefault();
+        getActiveWebview()?.goForward?.();
+        return;
+      }
+
+      // Cmd+Left / Cmd+Right — back / forward (when not typing)
+      if (e.metaKey && e.key === "ArrowLeft" && !isTyping) {
+        e.preventDefault();
+        getActiveWebview()?.goBack?.();
+        return;
+      }
+      if (e.metaKey && e.key === "ArrowRight" && !isTyping) {
+        e.preventDefault();
+        getActiveWebview()?.goForward?.();
+        return;
+      }
+
+      // Cmd+K and / — pass through to webview (BLXCKBOOK/NXT command palette, search)
+      // These are handled by the webview itself, so we don't preventDefault
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [authenticated, activePlatform]);
+
   if (authChecking) {
     return (
       <div className="flex h-screen items-center justify-center" style={{ background: "var(--bg-primary)" }}>
@@ -124,11 +181,9 @@ export default function App() {
   }
 
   const platforms = window.jexxxus.platforms.list();
-  const active = platforms.find((p) => p.id === activePlatform) ?? platforms[0];
 
   return (
     <div className="flex h-screen" style={{ background: "var(--bg-primary)", color: "var(--text-primary)" }}>
-      {/* Sidebar — has its own local CRT/grain overlay */}
       <Sidebar
         activePlatform={activePlatform}
         onSelect={setActivePlatform}
@@ -136,14 +191,12 @@ export default function App() {
         terminalOpen={terminalOpen}
       />
 
-      {/* Main content area */}
       <div className="flex flex-1 flex-col min-w-0">
-        {/* Top bar with update indicator — local overlay only on the bar */}
         <div className="title-bar-drag relative flex items-center justify-between h-12 px-4 border-b" style={{ background: "var(--bg-inset)", borderColor: "var(--border-color)" }}>
           <div className="crt-overlay-local" />
           <div className="grain-overlay-local" />
           <div className="font-extended text-xs relative z-10" style={{ color: "var(--text-muted)" }}>
-            {active?.label}
+            {platforms.find((p) => p.id === activePlatform)?.label}
           </div>
           <div className="relative z-10 flex items-center gap-3">
             <UpdateIndicator />
@@ -152,13 +205,19 @@ export default function App() {
           </div>
         </div>
 
-        {/* Platform webview + terminal panel — NO overlay on webview */}
         <div className="flex flex-1 min-h-0">
-          <div className="flex-1 min-w-0">
-            {active && <PlatformView key={active.id} url={active.url} />}
+          {/* ALL webviews rendered simultaneously — inactive hidden via CSS.
+              This preserves navigation state when switching tabs. */}
+          <div className="flex-1 min-w-0 relative">
+            {platforms.map((p) => (
+              <PlatformView
+                key={p.id}
+                url={p.url}
+                active={p.id === activePlatform}
+              />
+            ))}
           </div>
 
-          {/* Resizable terminal panel — has its own local overlay */}
           {terminalOpen && (
             <>
               <div
