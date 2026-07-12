@@ -87,6 +87,7 @@ export default function PlatformView({ url, active, platformId }: PlatformViewPr
         ref={webviewRef as any}
         src={url}
         className="h-full w-full"
+        style={{ display: "block" }}
         allowpopups={"true" as any}
         webpreferences={"allowRunningInsecureContent=true,contextIsolation=true,nativeWindowOpen=true" as any}
       />

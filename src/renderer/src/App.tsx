@@ -191,7 +191,7 @@ export default function App() {
       setTimeout(() => {
         const webviews = document.querySelectorAll("webview");
         webviews.forEach((wv) => (wv as any).reload && (wv as any).reload());
-      }, 100);
+      }, 500);
     }
     prevAuthenticated.current = authenticated;
   }, [authenticated]);
@@ -217,7 +217,7 @@ export default function App() {
           </div>
         </div>
 
-        <div className="flex flex-1 min-h-0">
+        <div className="flex flex-1 min-h-0 relative">
           {/* ALL webviews rendered simultaneously — inactive hidden via CSS.
               This preserves navigation state when switching tabs. */}
           <div className="flex-1 min-w-0 absolute inset-0">
