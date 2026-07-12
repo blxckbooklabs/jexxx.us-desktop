@@ -58,9 +58,10 @@ export default function TerminalPanel({
   onDockDragStart,
 }: TerminalPanelProps) {
   const terminalContainerRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
+  const fitRafRef = useRef<number | null>(null);
+  const lastAppliedSizeRef = useRef({ cols: 0, rows: 0 });
   const [running, setRunning] = useState(false);
   const [restartCount, setRestartCount] = useState(0);
 
@@ -77,15 +78,31 @@ export default function TerminalPanel({
     if (!fitAddon || !term) return;
     try {
       fitAddon.fit();
-      window.jexxxus.terminal.resize(term.cols, term.rows);
+      const { cols, rows } = term;
+      if (
+        cols === lastAppliedSizeRef.current.cols &&
+        rows === lastAppliedSizeRef.current.rows
+      ) {
+        return;
+      }
+      lastAppliedSizeRef.current = { cols, rows };
+      window.jexxxus.terminal.resize(cols, rows);
     } catch {
       /* container may not have dimensions yet */
     }
   }, []);
 
-  useEffect(() => {
-    window.jexxxus.terminal.setActive(true);
+  const scheduleFit = useCallback(() => {
+    if (fitRafRef.current !== null) {
+      cancelAnimationFrame(fitRafRef.current);
+    }
+    fitRafRef.current = requestAnimationFrame(() => {
+      fitRafRef.current = null;
+      fitTerminal();
+    });
+  }, [fitTerminal]);
 
+  useEffect(() => {
     const term = new Terminal({
       cursorBlink: true,
       cursorStyle: "block",
@@ -114,7 +131,8 @@ export default function TerminalPanel({
         brightCyan: "#00ffcc",
         brightWhite: "#ffffff",
       },
-      allowTransparency: true,
+      allowTransparency: false,
+      scrollback: 5000,
     });
 
     const fitAddon = new FitAddon();
@@ -126,20 +144,14 @@ export default function TerminalPanel({
       term.open(terminalContainerRef.current);
     }
 
+    scheduleFit();
     focusTerminal();
-
-    requestAnimationFrame(() => {
-      fitTerminal();
-      focusTerminal();
-    });
 
     window.jexxxus.terminal.spawn().then((result) => {
       if (result.success) {
         setRunning(true);
-        requestAnimationFrame(() => {
-          fitTerminal();
-          focusTerminal();
-        });
+        scheduleFit();
+        focusTerminal();
       } else {
         term.write(
           `\r\n\x1b[31mFailed to start CLI:\x1b[0m ${result.error}\r\n`,
@@ -162,44 +174,36 @@ export default function TerminalPanel({
       window.jexxxus.terminal.write(data);
     });
 
-    term.attachCustomKeyEventHandler((event) => {
-      if (event.type === "keydown") {
-        focusTerminal();
-      }
-      return true;
-    });
-
+    const container = terminalContainerRef.current;
     const observer = new ResizeObserver(() => {
-      requestAnimationFrame(fitTerminal);
+      scheduleFit();
     });
 
-    if (terminalContainerRef.current) {
-      observer.observe(terminalContainerRef.current);
+    if (container) {
+      observer.observe(container);
+      container.addEventListener("mousedown", focusTerminal);
     }
-    if (panelRef.current) {
-      observer.observe(panelRef.current);
-    }
-
-    const panel = panelRef.current;
-    panel?.addEventListener("mousedown", focusTerminal);
 
     return () => {
-      window.jexxxus.terminal.setActive(false);
+      if (fitRafRef.current !== null) {
+        cancelAnimationFrame(fitRafRef.current);
+      }
       disposeKey.dispose();
       disposeData();
       disposeExit();
       observer.disconnect();
-      panel?.removeEventListener("mousedown", focusTerminal);
+      container?.removeEventListener("mousedown", focusTerminal);
       window.jexxxus.terminal.kill();
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
+      lastAppliedSizeRef.current = { cols: 0, rows: 0 };
     };
-  }, [restartCount, fitTerminal, focusTerminal]);
+  }, [restartCount, scheduleFit, focusTerminal]);
 
   useEffect(() => {
-    requestAnimationFrame(fitTerminal);
-  }, [panelSize, fitTerminal]);
+    scheduleFit();
+  }, [panelSize, dock, scheduleFit]);
 
   const handleHeaderMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -214,9 +218,8 @@ export default function TerminalPanel({
 
   return (
     <div
-      ref={panelRef}
       data-terminal-panel
-      className="relative flex h-full w-full flex-col"
+      className="terminal-panel-host relative flex h-full w-full flex-col"
       style={{ background: "var(--bg-primary)" }}
     >
       <div
@@ -280,7 +283,7 @@ export default function TerminalPanel({
 
       <div
         ref={terminalContainerRef}
-        className="relative z-20 min-h-0 flex-1 overflow-hidden"
+        className="terminal-xterm-host relative z-20 min-h-0 flex-1 overflow-hidden"
         onMouseDown={focusTerminal}
       />
     </div>

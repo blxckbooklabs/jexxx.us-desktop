@@ -79,6 +79,12 @@ ipcMain.handle("terminal:spawn", async () => {
     ptyProcess.kill();
     ptyProcess = null;
   }
+  lastAppliedResize = null;
+  pendingResize = null;
+  if (resizeTimer) {
+    clearTimeout(resizeTimer);
+    resizeTimer = null;
+  }
 
   if (!mainWindow) {
     return { success: false, error: "Window not initialized" };
@@ -154,10 +160,39 @@ ipcMain.handle("terminal:kill", () => {
   return { success: true };
 });
 
+let pendingResize: { cols: number; rows: number } | null = null;
+let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+let lastAppliedResize: { cols: number; rows: number } | null = null;
+
 ipcMain.handle("terminal:resize", (_event, cols: number, rows: number) => {
-  if (ptyProcess) {
-    ptyProcess.resize(cols, rows);
+  if (!ptyProcess) {
     return { success: true };
   }
+
+  if (
+    lastAppliedResize?.cols === cols &&
+    lastAppliedResize?.rows === rows &&
+    !resizeTimer
+  ) {
+    return { success: true };
+  }
+
+  pendingResize = { cols, rows };
+  if (resizeTimer) {
+    clearTimeout(resizeTimer);
+  }
+
+  resizeTimer = setTimeout(() => {
+    resizeTimer = null;
+    if (!ptyProcess || !pendingResize) return;
+    const { cols: c, rows: r } = pendingResize;
+    pendingResize = null;
+    if (lastAppliedResize?.cols === c && lastAppliedResize?.rows === r) {
+      return;
+    }
+    ptyProcess.resize(c, r);
+    lastAppliedResize = { cols: c, rows: r };
+  }, 32);
+
   return { success: true };
 });

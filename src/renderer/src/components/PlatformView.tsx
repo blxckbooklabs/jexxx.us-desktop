@@ -5,12 +5,15 @@ interface PlatformViewProps {
   active: boolean;
   platformId: string;
   terminalOpen: boolean;
+  zoomFactor: number;
 }
 
 type WebviewElement = HTMLElement & {
   style: CSSStyleDeclaration;
   insertCSS?: (css: string) => void;
   executeJavaScript?: (code: string) => void;
+  setZoomFactor?: (factor: number) => void;
+  getZoomFactor?: () => number;
 };
 
 const VIEWPORT_FIX_CSS = `
@@ -37,6 +40,7 @@ export default function PlatformView({
   active,
   platformId,
   terminalOpen,
+  zoomFactor,
 }: PlatformViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -61,8 +65,11 @@ export default function PlatformView({
     } catch {
       /* guest not ready */
     }
+    if (webview.setZoomFactor) {
+      webview.setZoomFactor(zoomFactor);
+    }
     syncWebviewSize();
-  }, [syncWebviewSize]);
+  }, [syncWebviewSize, zoomFactor]);
 
   useEffect(() => {
     const webview = webviewRef.current;
@@ -147,6 +154,13 @@ export default function PlatformView({
       webviewRef.current?.blur();
     }
   }, [terminalOpen]);
+
+  useEffect(() => {
+    const webview = webviewRef.current;
+    if (!webview?.setZoomFactor) return;
+    if (webview.getZoomFactor?.() === zoomFactor) return;
+    webview.setZoomFactor(zoomFactor);
+  }, [zoomFactor]);
 
   return (
     <div

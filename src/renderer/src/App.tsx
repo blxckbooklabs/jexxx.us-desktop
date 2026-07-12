@@ -8,6 +8,10 @@ import TerminalPanel from "./components/TerminalPanel";
 import TerminalDockGuide from "./components/TerminalDockGuide";
 import LoginScreen from "./components/LoginScreen";
 import {
+  applyWebviewZoom,
+  usePlatformZoom,
+} from "./hooks/usePlatformZoom";
+import {
   type TerminalDock,
   type ContentBounds,
   TERMINAL_SIZE_MIN,
@@ -50,6 +54,8 @@ export default function App() {
   const [contentBounds, setContentBounds] = useState<ContentBounds | null>(
     null,
   );
+  const { getZoom, adjustZoom, resetZoom, zoomStep, platformZoom } =
+    usePlatformZoom();
   const [authenticated, setAuthenticated] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [theme, setTheme] = useState<Theme>("system");
@@ -163,9 +169,21 @@ export default function App() {
       document.querySelectorAll("webview").forEach((wv) => {
         (wv as HTMLElement).blur();
       });
-      window.jexxxus.terminal.focus();
+    } else {
+      window.jexxxus.terminal.setActive(false);
     }
   }, [terminalOpen]);
+
+  useEffect(() => {
+    const wrapper = document.querySelector(
+      `[data-platform-id="${activePlatform}"]`,
+    );
+    const webview = wrapper?.querySelector("webview");
+    applyWebviewZoom(
+      webview as { setZoomFactor?: (f: number) => void; getZoomFactor?: () => number },
+      getZoom(activePlatform),
+    );
+  }, [activePlatform, platformZoom, getZoom]);
 
   useEffect(() => {
     const el = contentAreaRef.current;
@@ -299,6 +317,26 @@ export default function App() {
         }
       };
 
+      const isCmd = e.metaKey && !e.ctrlKey;
+      if (isCmd && (e.key === "=" || e.key === "+")) {
+        e.preventDefault();
+        const zoom = adjustZoom(activePlatform, zoomStep);
+        applyWebviewZoom(getActiveWebview(), zoom);
+        return;
+      }
+      if (isCmd && e.key === "-") {
+        e.preventDefault();
+        const zoom = adjustZoom(activePlatform, -zoomStep);
+        applyWebviewZoom(getActiveWebview(), zoom);
+        return;
+      }
+      if (isCmd && (e.key === "0" || e.key === ")")) {
+        e.preventDefault();
+        const zoom = resetZoom(activePlatform);
+        applyWebviewZoom(getActiveWebview(), zoom);
+        return;
+      }
+
       if ((e.metaKey || e.ctrlKey) && e.key === "r") {
         e.preventDefault();
         getActiveWebview()?.reload?.();
@@ -329,7 +367,14 @@ export default function App() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [authenticated, activePlatform, terminalOpen]);
+  }, [
+    authenticated,
+    activePlatform,
+    terminalOpen,
+    adjustZoom,
+    resetZoom,
+    zoomStep,
+  ]);
 
   const prevAuthenticated = useRef(authenticated);
   useEffect(() => {
@@ -398,6 +443,7 @@ export default function App() {
             active={p.id === activePlatform}
             platformId={p.id}
             terminalOpen={terminalOpen}
+            zoomFactor={getZoom(p.id)}
           />
         ))}
       </div>

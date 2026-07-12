@@ -58,8 +58,12 @@ src/
 │           ├── PlatformView.tsx    # Webview wrapper
 │           ├── TerminalPanel.tsx   # Pull-out CLI terminal
 │           └── LoginScreen.tsx     # Clerk auth gate
+│       └── hooks/
+│           └── usePlatformZoom.ts  # Per-platform zoom state + webview apply
 └── shared/         # Constants shared between main/preload/renderer
-    └── constants.ts
+    ├── constants.ts
+    ├── platform-zoom.ts    # Zoom limits + localStorage persistence
+    └── terminal-dock.ts    # Dock orders, flex layout, rainbow guide
 ```
 
 ### Auto-Update Policy
@@ -93,6 +97,10 @@ Each platform loads in an Electron `<webview>` tag:
 
 External links open in the default browser (not in-app).
 
+**Layout (do not regress):** Platform host uses `flex-1 basis-0 min-h-0` flex chain (proven `0288ecc` pattern). All platforms stay mounted; inactive views use `visibility:hidden` (not `display:none`) so guest viewports keep sizing. Every `<webview>` gets explicit pixel `width`/`height` from `ResizeObserver` plus `dom-ready`/`did-attach` hooks; guest pages receive injected `html,body { height:100% }` CSS.
+
+**Per-platform zoom:** Cmd+=, Cmd+-, and Cmd+0 adjust zoom on the **active sidebar platform only** (not the shell). Zoom factors persist per `platformId` in `localStorage` (`jexxxus-platform-zoom`). `PlatformView` applies `setZoomFactor()` on load and tab switch. Main-process `before-input-event` no longer zooms the shell `webContents`.
+
 ### CLI Terminal
 
 - Pull-out panel (toggle via sidebar terminal icon); dock to **right**, **left**, **top**, or **bottom**
@@ -104,7 +112,10 @@ External links open in the default browser (not in-app).
 - Keystrokes use fire-and-forget `terminal:write` IPC (not invoke) so blessed TUI input stays responsive
 - `terminal:set-active` + `terminal:focus` IPC refocuses main `webContents`; `before-input-event` reclaims focus from webview guests when the CLI panel is active
 - Uses `@xterm/xterm` in the renderer for proper terminal emulation (ANSI escape code rendering)
-- ResizeObserver on panel + container syncs xterm cols/rows with PTY via IPC on every dimension change
+- ResizeObserver on xterm container only; `scheduleFit()` debounces via `requestAnimationFrame`; skips redundant PTY resize when cols/rows unchanged
+- Main-process `terminal:resize` IPC debounced (32ms) with last-applied deduplication
+- `allowTransparency: false` on xterm; `.terminal-panel-host` / `.terminal-xterm-host` use CSS `contain` + `isolation` to stabilize repaints during dock/resize
+- No aggressive `attachCustomKeyEventHandler` refocus on every key; focus reclaim in `window.ts` only when shell has lost focus
 
 ## 4. Work Guidance
 
@@ -120,7 +131,8 @@ External links open in the default browser (not in-app).
 
 - **node-pty permissions:** After `npm install`, `node-pty` prebuilds (`spawn-helper`, `pty.node`) sometimes lack execute permission on macOS. `postinstall` runs `chmod +x` to fix this. If `posix_spawnp failed` errors occur, check permissions manually:
   `chmod +x node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper node_modules/node-pty/prebuilds/darwin-arm64/pty.node`
-- **Webviews:** Platform host uses `flex-1 basis-0 min-h-0` (proven `0288ecc` flex chain — never CSS Grid or `display:none` on webviews). All platforms stay mounted; inactive views use `visibility:hidden` so guest viewports keep sizing. Every `<webview>` gets explicit pixel `width`/`height` from `ResizeObserver` + `dom-ready`/`did-attach` hooks; guest pages receive injected `html,body { height:100% }` CSS. When the CLI panel is open, webviews get `pointer-events: none` and blur on focus so keyboard input reaches xterm/Dye.
+- **Webviews:** See Platform Webviews section above. Regression introduced at `a39e4cb` (narrow strip); fixed in `1c98eda`. When the CLI panel is open, webviews get `pointer-events: none` and blur on focus so keyboard input reaches xterm/Dye.
+- **Per-platform zoom:** Do not restore global shell zoom in `window.ts`; zoom is per active `<webview>` only.
 
 ## 5. Verification
 

@@ -44,31 +44,15 @@ export function createMainWindow(): BrowserWindow {
   });
 
   // Zoom shortcuts: Cmd+, Cmd-., Cmd+0 for accessibility
-  mainWindow.webContents.on("before-input-event", (event, input) => {
+  mainWindow.webContents.on("before-input-event", (_event, input) => {
     if (input.type !== "keyDown") return;
 
-    // Webview guests steal keyboard focus; reclaim it for the xterm CLI panel.
-    if (isTerminalInputActive()) {
+    // Reclaim focus for the CLI panel only when the shell has lost it.
+    if (isTerminalInputActive() && !mainWindow.webContents.isFocused()) {
       mainWindow.webContents.focus();
     }
 
-    const isCmd = input.meta && !input.control;
-    const isZoomIn = isCmd && input.key === "="; // Cmd+= (the key that produces +, or Cmd+Shift+= for explicit +)
-    const isZoomOut = isCmd && input.key === "-"; // Cmd+-
-    const isReset = isCmd && (input.key === "0" || input.key === ")"); // Cmd+0
-
-    if (isZoomIn) {
-      event.preventDefault();
-      const zoom = mainWindow.webContents.getZoomFactor();
-      mainWindow.webContents.setZoomFactor(Math.min(2.0, zoom + 0.1));
-    } else if (isZoomOut) {
-      event.preventDefault();
-      const zoom = mainWindow.webContents.getZoomFactor();
-      mainWindow.webContents.setZoomFactor(Math.max(0.5, zoom - 0.1));
-    } else if (isReset) {
-      event.preventDefault();
-      mainWindow.webContents.setZoomFactor(1.0);
-    }
+    // Per-platform zoom is handled in the renderer on the active <webview>.
   });
 
   mainWindow.on("ready-to-show", () => {

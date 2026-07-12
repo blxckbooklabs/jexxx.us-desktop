@@ -50,6 +50,26 @@ webview {
   border: none;
 }
 
+/* xterm host — isolate repaints during dock/resize */
+.terminal-panel-host {
+  contain: layout style;
+  isolation: isolate;
+}
+
+.terminal-xterm-host {
+  contain: strict;
+  background: #0a0a0f;
+}
+
+.terminal-xterm-host .xterm {
+  height: 100%;
+  width: 100%;
+}
+
+.terminal-xterm-host .xterm-viewport {
+  overflow-y: auto !important;
+}
+
 body {
   font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
