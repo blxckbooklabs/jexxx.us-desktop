@@ -19,7 +19,7 @@ export default function TerminalDockGuide({
 }: TerminalDockGuideProps) {
   if (!visible || !bounds) return null;
 
-  const line = getDockGuideLine(dock, bounds, terminalSize);
+  const line = getDockGuideLine(dock, bounds);
 
   return (
     <>

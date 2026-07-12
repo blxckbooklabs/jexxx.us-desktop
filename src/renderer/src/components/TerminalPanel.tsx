@@ -17,11 +17,38 @@ function blurWebviews(): void {
   });
 }
 
-const DOCK_OPTIONS: { id: TerminalDock; label: string }[] = [
-  { id: "left", label: "L" },
-  { id: "top", label: "T" },
-  { id: "bottom", label: "B" },
-  { id: "right", label: "R" },
+const DockArrow = {
+  left: (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M19 12H5" />
+      <path d="M12 19l-7-7 7-7" />
+    </svg>
+  ),
+  top: (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 19V5" />
+      <path d="M5 12l7-7 7 7" />
+    </svg>
+  ),
+  bottom: (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 5v14" />
+      <path d="M19 12l-7 7-7-7" />
+    </svg>
+  ),
+  right: (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M5 12h14" />
+      <path d="M12 5l7 7-7 7" />
+    </svg>
+  ),
+} as const;
+
+const DOCK_OPTIONS: { id: TerminalDock; title: string }[] = [
+  { id: "left", title: "Dock left" },
+  { id: "top", title: "Dock top" },
+  { id: "bottom", title: "Dock bottom" },
+  { id: "right", title: "Dock right" },
 ];
 
 export default function TerminalPanel({
@@ -227,15 +254,15 @@ export default function TerminalPanel({
               <button
                 key={opt.id}
                 type="button"
-                title={`Dock ${opt.id}`}
+                title={opt.title}
                 onClick={() => onDockChange(opt.id)}
-                className={`cursor-pointer rounded-full px-2 py-0.5 text-[10px] transition-colors ${
+                className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors ${
                   dock === opt.id
                     ? "bg-jexxxus-pink/25 text-jexxxus-pink"
                     : "text-white/40 hover:text-white/70"
                 }`}
               >
-                {opt.label}
+                {DockArrow[opt.id]}
               </button>
             ))}
           </div>

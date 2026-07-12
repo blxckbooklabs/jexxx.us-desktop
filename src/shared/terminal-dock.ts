@@ -102,40 +102,43 @@ export function getDockGridStyle(
   }
 }
 
-/** Pixel position of the rainbow split-line for the target dock preview. */
+const GUIDE_STRIP = 3;
+
+/** Rainbow indicator on the outer content edge for the target dock preview. */
 export function getDockGuideLine(
   dock: TerminalDock,
   bounds: ContentBounds,
-  terminalSize: number,
 ): { left: number; top: number; width: number; height: number } {
+  const width = bounds.right - bounds.left;
+  const height = bounds.bottom - bounds.top;
   switch (dock) {
     case "left":
       return {
-        left: bounds.left + terminalSize,
+        left: bounds.left,
         top: bounds.top,
-        width: 3,
-        height: bounds.bottom - bounds.top,
+        width: GUIDE_STRIP,
+        height,
       };
     case "right":
       return {
-        left: bounds.right - terminalSize,
+        left: bounds.right - GUIDE_STRIP,
         top: bounds.top,
-        width: 3,
-        height: bounds.bottom - bounds.top,
+        width: GUIDE_STRIP,
+        height,
       };
     case "top":
       return {
         left: bounds.left,
-        top: bounds.top + terminalSize,
-        width: bounds.right - bounds.left,
-        height: 3,
+        top: bounds.top,
+        width,
+        height: GUIDE_STRIP,
       };
     case "bottom":
       return {
         left: bounds.left,
-        top: bounds.bottom - terminalSize,
-        width: bounds.right - bounds.left,
-        height: 3,
+        top: bounds.bottom - GUIDE_STRIP,
+        width,
+        height: GUIDE_STRIP,
       };
   }
 }
