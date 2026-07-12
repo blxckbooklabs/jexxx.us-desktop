@@ -171,7 +171,12 @@ export default function App() {
       <>
         <div className="crt-overlay" />
         <div className="grain-overlay" />
-        <LoginScreen onAuthenticated={() => setAuthenticated(true)} />
+        <LoginScreen
+          onAuthenticated={() => {
+            // Cookies are already set by the time this fires (in pollDeviceAuth)
+            setAuthenticated(true);
+          }}
+        />
       </>
     );
   }
@@ -215,7 +220,7 @@ export default function App() {
         <div className="flex flex-1 min-h-0">
           {/* ALL webviews rendered simultaneously — inactive hidden via CSS.
               This preserves navigation state when switching tabs. */}
-          <div className="flex-1 min-w-0 relative">
+          <div className="flex-1 min-w-0 absolute inset-0">
             {platforms.map((p) => (
               <PlatformView
                 key={p.id}

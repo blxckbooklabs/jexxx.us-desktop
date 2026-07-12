@@ -51,7 +51,9 @@ export default function PlatformView({ url, active, platformId }: PlatformViewPr
       className="relative h-full w-full"
       style={{
         background: "var(--bg-primary)",
-        display: active ? "block" : "none",
+        visibility: active ? "visible" : "hidden",
+        position: "absolute",
+        inset: 0,
       }}
     >
       {loading && !hasLoaded && (
