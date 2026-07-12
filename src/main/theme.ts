@@ -1,4 +1,5 @@
 import { session, ipcMain, BrowserWindow } from "electron";
+import { PLATFORM_ORIGINS } from "../shared/constants.js";
 
 const THEME_COOKIE = "jexxxus-theme";
 let currentTheme: "light" | "dark" | "system" = "system";
@@ -81,33 +82,28 @@ export async function initThemeMonitoring(win: BrowserWindow): Promise<void> {
   }, 500);
 }
 
-/** Set the theme from the native app UI (e.g., if we add a native toggle) */
+/** Set the theme from the native app UI and sync to all platform origins */
 export async function setTheme(theme: "light" | "dark" | "system"): Promise<void> {
   currentTheme = theme;
   sendThemeToRenderer(theme);
 
-  // Write the cookie so webviews pick it up
   try {
     const ses = session.defaultSession;
-    const subdomains = [
-      "https://blxckbook.jexxx.us",
-      "https://dxsh.blxckbook.jexxx.us",
-      "https://dxsh.nxt.jexxx.us",
-      "https://secure.jexxx.us",
-      "https://tv.jexxx.us",
-      "https://veil.jexxx.us",
-      "https://music.jexxx.us",
-    ];
-    for (const url of subdomains) {
+    const expirationDate = Math.floor(
+      (Date.now() + 365 * 24 * 60 * 60 * 1000) / 1000,
+    );
+
+    for (const origin of PLATFORM_ORIGINS) {
       await ses.cookies.set({
-        url,
+        url: origin,
         name: THEME_COOKIE,
         value: theme,
         domain: ".jexxx.us",
         path: "/",
         secure: true,
         httpOnly: false,
-        expirationDate: Math.floor((Date.now() + 365 * 24 * 60 * 60 * 1000) / 1000),
+        sameSite: "lax",
+        expirationDate,
       });
     }
   } catch (err) {

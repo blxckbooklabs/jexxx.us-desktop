@@ -117,7 +117,9 @@ External links open in the default browser (not in-app).
 
 **Layout (do not regress):** Platform host uses `flex-1 basis-0 min-h-0` flex chain (proven `0288ecc` pattern). All platforms stay mounted; inactive views use `visibility:hidden` (not `display:none`) so guest viewports keep sizing. Every `<webview>` gets explicit pixel `width`/`height` from `ResizeObserver` plus `dom-ready`/`did-attach` hooks; guest pages receive injected `html,body { height:100% }` CSS.
 
-**Per-platform zoom:** Cmd+=, Cmd+-, Cmd+0, Cmd+, and Cmd+. adjust zoom on the **active sidebar platform only** (not the shell). Shortcuts are captured in the main process (`platform-zoom.ts` via `web-contents-created`) and forwarded over IPC so they work when a `<webview>` guest has focus. Zoom factors persist per `platformId` in `localStorage` (`jexxxus-platform-zoom`) and are re-applied to every mounted webview on tab switch. `PlatformView` calls `setZoomFactor()` on activate and when the stored factor changes.
+**Per-platform zoom:** Cmd+=, Cmd+-, Cmd+0, Cmd+, and Cmd+. adjust zoom on the **active sidebar platform only** (not the shell). Shortcuts are captured in the main process (`platform-zoom.ts` via `web-contents-created`) and forwarded over IPC (`platformZoom.onShortcut` in preload) so they work when a `<webview>` guest has focus. Renderer guards `window.jexxxus?.platformZoom?.onShortcut` so stale preload builds do not crash the shell. Zoom factors persist per `platformId` in `localStorage` (`jexxxus-platform-zoom`) and are re-applied to every mounted webview on tab switch.
+
+**Theme sync:** Native toggle writes `jexxxus-theme` to every origin in `PLATFORM_ORIGINS` (all `PLATFORMS` + secure + legacy hosts). Renderer injects the kingdom theme script into **every** mounted `<webview>` on toggle, load, and tab activate so Law, Docs, and main platforms stay unanimous.
 
 ### CLI Terminal
 

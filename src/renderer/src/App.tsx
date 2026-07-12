@@ -13,6 +13,7 @@ import {
   applyZoomToPlatforms,
   getPlatformWebview,
 } from "./lib/apply-platform-zoom";
+import { applyThemeToAllWebviews } from "./lib/apply-platform-theme";
 import { safeWebviewCall } from "./lib/webview";
 
 import {
@@ -121,7 +122,11 @@ export default function App() {
         root.classList.add("light");
       }
     }
-  }, [theme]);
+
+    if (authenticated && webviewsReady) {
+      applyThemeToAllWebviews(theme);
+    }
+  }, [theme, authenticated, webviewsReady]);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -245,7 +250,9 @@ export default function App() {
 
   useEffect(() => {
     if (!authenticated) return;
-    return window.jexxxus.platformZoom.onShortcut(handleZoomAction);
+    const platformZoom = window.jexxxus?.platformZoom;
+    if (!platformZoom?.onShortcut) return;
+    return platformZoom.onShortcut(handleZoomAction);
   }, [authenticated, handleZoomAction]);
 
   useEffect(() => {
@@ -495,6 +502,7 @@ export default function App() {
             platformId={p.id}
             zoomFactor={getZoom(p.id)}
             loadEnabled={webviewsReady}
+            appTheme={theme}
           />
         ))}
       </div>

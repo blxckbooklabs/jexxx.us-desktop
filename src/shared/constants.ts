@@ -83,5 +83,16 @@ export const PLATFORMS: readonly PlatformConfig[] = [
 export const MAIN_PLATFORMS = PLATFORMS.filter((p) => p.section === "main");
 export const UTILITY_PLATFORMS = PLATFORMS.filter((p) => p.section === "utility");
 
+/** Origins used for session cookie injection (auth, theme sync). */
+export const PLATFORM_ORIGINS: readonly string[] = [
+  ...new Set([
+    ...PLATFORMS.map((p) => new URL(p.url).origin),
+    SECURE_BASE_URL,
+    "https://blxckbook.jexxx.us",
+    "https://nxt.jexxx.us",
+    "https://blxckchat.jexxx.us",
+  ]),
+];
+
 /** Clerk publishable key for secure.jexxx.us */
 export const CLERK_PUBLISHABLE_KEY = "pk_live_Y2xlcmsuamV4eHgudXMk";

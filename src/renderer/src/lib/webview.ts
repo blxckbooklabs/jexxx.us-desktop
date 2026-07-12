@@ -2,6 +2,7 @@ export type WebviewTag = HTMLElement & {
   setZoomFactor?: (factor: number) => void;
   getZoomFactor?: () => number;
   insertCSS?: (css: string) => void;
+  executeJavaScript?: (code: string) => Promise<unknown>;
   reload?: () => void;
   goBack?: () => void;
   goForward?: () => void;

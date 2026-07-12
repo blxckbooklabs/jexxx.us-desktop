@@ -1,4 +1,5 @@
 import { useRef, useEffect, useState, useCallback } from "react";
+import { applyThemeToWebview, type AppTheme } from "../lib/apply-platform-theme";
 import { safeWebviewCall, type WebviewTag } from "../lib/webview";
 
 interface PlatformViewProps {
@@ -7,6 +8,7 @@ interface PlatformViewProps {
   platformId: string;
   zoomFactor: number;
   loadEnabled: boolean;
+  appTheme: AppTheme;
 }
 
 const VIEWPORT_FIX_CSS = `
@@ -34,6 +36,7 @@ export default function PlatformView({
   platformId,
   zoomFactor,
   loadEnabled,
+  appTheme,
 }: PlatformViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const webviewRef = useRef<WebviewTag | null>(null);
@@ -82,6 +85,7 @@ export default function PlatformView({
     const handleDomReady = () => {
       setGuestReady(true);
       applyGuestApis();
+      applyThemeToWebview(webview, appTheme);
     };
 
     const handleFinishLoad = () => {
@@ -89,6 +93,7 @@ export default function PlatformView({
       setError(null);
       setHasLoaded(true);
       applyGuestApis();
+      applyThemeToWebview(webview, appTheme);
     };
 
     const handleFailLoad = (_e: unknown) => {
@@ -135,7 +140,7 @@ export default function PlatformView({
       webview.removeEventListener("resize", handleResize);
       webview.removeEventListener("focus", handleWebviewFocus);
     };
-  }, [hasLoaded, url, loadEnabled, syncWebviewSize, applyGuestApis]);
+  }, [hasLoaded, url, loadEnabled, syncWebviewSize, applyGuestApis, appTheme]);
 
   useEffect(() => {
     if (!loadEnabled) return;
@@ -168,9 +173,10 @@ export default function PlatformView({
       safeWebviewCall(webviewRef.current, (wv) => {
         wv.setZoomFactor?.(zoomFactor);
       });
+      applyThemeToWebview(webviewRef.current, appTheme);
       webviewRef.current?.focus();
     });
-  }, [active, loadEnabled, syncWebviewSize, zoomFactor]);
+  }, [active, loadEnabled, syncWebviewSize, zoomFactor, appTheme]);
 
   return (
     <div
