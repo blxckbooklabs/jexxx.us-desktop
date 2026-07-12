@@ -1,6 +1,10 @@
 interface JexxxusApi {
   updater: {
-    getStatus: () => Promise<{ status: string; version?: string; error?: string }>;
+    getStatus: () => Promise<{
+      status: string;
+      version?: string;
+      error?: string;
+    }>;
     check: () => Promise<unknown>;
     download: () => Promise<{ success: boolean; error?: string }>;
     install: () => void;
@@ -10,16 +14,21 @@ interface JexxxusApi {
   auth: {
     deviceStart: () => Promise<unknown>;
     devicePoll: (userCode: string) => Promise<unknown>;
-    getSession: () => Promise<{ token: string; email: string; userId: string } | null>;
+    getSession: () => Promise<{
+      token: string;
+      email: string;
+      userId: string;
+    } | null>;
     logout: () => Promise<{ success: boolean }>;
   };
   terminal: {
     spawn: () => Promise<{ success: boolean; pid?: number; error?: string }>;
-    write: (data: string) => Promise<{ success: boolean; error?: string }>;
+    write: (data: string) => void;
     kill: () => Promise<{ success: boolean }>;
+    focus: () => Promise<{ success: boolean }>;
     resize: (cols: number, rows: number) => Promise<{ success: boolean }>;
-    onData: (callback: (data: string) => void) => void;
-    onExit: (callback: (data: { code: number | null }) => void) => void;
+    onData: (callback: (data: string) => void) => () => void;
+    onExit: (callback: (data: { code: number | null }) => void) => () => void;
   };
   platforms: {
     list: () => readonly {

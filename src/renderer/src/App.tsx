@@ -6,23 +6,56 @@ import AccountMenu from "./components/AccountMenu";
 import PlatformView from "./components/PlatformView";
 import TerminalPanel from "./components/TerminalPanel";
 import LoginScreen from "./components/LoginScreen";
-
-const TERMINAL_MIN = 300;
-const TERMINAL_MAX = 900;
-const TERMINAL_DEFAULT = 480;
+import {
+  type TerminalDock,
+  TERMINAL_SIZE_MIN,
+  TERMINAL_SIZE_MAX,
+  TERMINAL_SIZE_DEFAULT,
+  isHorizontalDock,
+  nearestDock,
+} from "../../shared/terminal-dock";
 
 type Theme = "light" | "dark" | "system";
+
+const TERMINAL_DOCK_KEY = "jexxxus-terminal-dock";
+const TERMINAL_SIZE_KEY = "jexxxus-terminal-size";
+
+function loadTerminalDock(): TerminalDock {
+  const stored = localStorage.getItem(TERMINAL_DOCK_KEY);
+  if (stored === "left" || stored === "right" || stored === "top" || stored === "bottom") {
+    return stored;
+  }
+  return "right";
+}
+
+function loadTerminalSize(): number {
+  const stored = Number(localStorage.getItem(TERMINAL_SIZE_KEY));
+  if (Number.isFinite(stored) && stored >= TERMINAL_SIZE_MIN && stored <= TERMINAL_SIZE_MAX) {
+    return stored;
+  }
+  return TERMINAL_SIZE_DEFAULT;
+}
 
 export default function App() {
   const [activePlatform, setActivePlatform] = useState<string>("blxckbook");
   const [terminalOpen, setTerminalOpen] = useState(false);
-  const [terminalWidth, setTerminalWidth] = useState(TERMINAL_DEFAULT);
+  const [terminalDock, setTerminalDock] = useState<TerminalDock>(loadTerminalDock);
+  const [terminalSize, setTerminalSize] = useState(loadTerminalSize);
+  const [dockPreview, setDockPreview] = useState<TerminalDock | null>(null);
   const [authenticated, setAuthenticated] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [theme, setTheme] = useState<Theme>("system");
-  const draggingRef = useRef(false);
+  const resizingRef = useRef(false);
+  const dockDraggingRef = useRef(false);
 
-  // Apply theme to document root
+  useEffect(() => {
+    localStorage.setItem(TERMINAL_DOCK_KEY, terminalDock);
+  }, [terminalDock]);
+
+  useEffect(() => {
+    localStorage.setItem(TERMINAL_SIZE_KEY, String(terminalSize));
+  }, [terminalSize]);
+
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove("light", "dark");
@@ -32,7 +65,9 @@ export default function App() {
       // dark is the default (no class needed)
     }
     if (theme === "system") {
-      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const prefersDark = window.matchMedia(
+        "(prefers-color-scheme: dark)",
+      ).matches;
       if (!prefersDark) {
         root.classList.add("light");
       }
@@ -70,47 +105,111 @@ export default function App() {
     });
   }, []);
 
-  const handleMouseDown = useCallback(() => {
-    draggingRef.current = true;
-    document.body.style.cursor = "col-resize";
+  const clampTerminalSize = useCallback((value: number) => {
+    return Math.max(TERMINAL_SIZE_MIN, Math.min(TERMINAL_SIZE_MAX, value));
+  }, []);
+
+  const handleResizeMouseDown = useCallback(() => {
+    resizingRef.current = true;
     document.body.style.userSelect = "none";
+    document.body.style.cursor = isHorizontalDock(terminalDock)
+      ? "row-resize"
+      : "col-resize";
+  }, [terminalDock]);
+
+  const handleDockDragStart = useCallback(() => {
+    dockDraggingRef.current = true;
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "grabbing";
+  }, []);
+
+  const handleDockDragEnd = useCallback((clientX: number, clientY: number) => {
+    if (!dockDraggingRef.current) return;
+    dockDraggingRef.current = false;
+    document.body.style.userSelect = "";
+    document.body.style.cursor = "";
+    const next = nearestDock(
+      clientX,
+      clientY,
+      window.innerWidth,
+      window.innerHeight,
+    );
+    setTerminalDock(next);
+    setDockPreview(null);
+    window.jexxxus.terminal.focus();
   }, []);
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
-      if (!draggingRef.current) return;
-      const newWidth = window.innerWidth - e.clientX;
-      setTerminalWidth(Math.max(TERMINAL_MIN, Math.min(TERMINAL_MAX, newWidth)));
+      if (dockDraggingRef.current) {
+        setDockPreview(
+          nearestDock(
+            e.clientX,
+            e.clientY,
+            window.innerWidth,
+            window.innerHeight,
+          ),
+        );
+        return;
+      }
+
+      if (!resizingRef.current) return;
+
+      if (isHorizontalDock(terminalDock)) {
+        const fromTop = e.clientY;
+        const fromBottom = window.innerHeight - e.clientY;
+        const next =
+          terminalDock === "top" ? fromTop : fromBottom;
+        setTerminalSize(clampTerminalSize(next));
+      } else {
+        const fromLeft = e.clientX;
+        const fromRight = window.innerWidth - e.clientX;
+        const next =
+          terminalDock === "left" ? fromLeft : fromRight;
+        setTerminalSize(clampTerminalSize(next));
+      }
     };
+
     const handleMouseUp = () => {
-      if (draggingRef.current) {
-        draggingRef.current = false;
+      if (resizingRef.current) {
+        resizingRef.current = false;
         document.body.style.cursor = "";
         document.body.style.userSelect = "";
       }
+      if (dockDraggingRef.current) {
+        dockDraggingRef.current = false;
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+        setDockPreview(null);
+      }
     };
+
     window.addEventListener("mousemove", handleMouseMove);
     window.addEventListener("mouseup", handleMouseUp);
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
     };
-  }, []);
+  }, [terminalDock, clampTerminalSize]);
 
-  // Browser keyboard shortcuts — only when NOT typing in the terminal
   useEffect(() => {
     if (!authenticated) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
+      const inTerminal = Boolean(target.closest("[data-terminal-panel]"));
       const isTyping =
         target.tagName === "INPUT" ||
         target.tagName === "TEXTAREA" ||
-        target.getAttribute("contenteditable") === "true";
+        target.getAttribute("contenteditable") === "true" ||
+        inTerminal;
 
-      // Find the webview inside the currently-active platform wrapper
+      if (terminalOpen && inTerminal) return;
+
       const getActiveWebview = (): any => {
         try {
-          const wrapper = document.querySelector(`[data-platform-id="${activePlatform}"]`);
+          const wrapper = document.querySelector(
+            `[data-platform-id="${activePlatform}"]`,
+          );
           if (!wrapper) return null;
           return wrapper.querySelector("webview");
         } catch {
@@ -118,27 +217,23 @@ export default function App() {
         }
       };
 
-      // Cmd+R / Ctrl+R — reload active webview
       if ((e.metaKey || e.ctrlKey) && e.key === "r") {
         e.preventDefault();
         getActiveWebview()?.reload?.();
         return;
       }
 
-      // Cmd+[ — back
       if (e.metaKey && e.key === "[") {
         e.preventDefault();
         getActiveWebview()?.goBack?.();
         return;
       }
-      // Cmd+] — forward
       if (e.metaKey && e.key === "]") {
         e.preventDefault();
         getActiveWebview()?.goForward?.();
         return;
       }
 
-      // Cmd+Left / Cmd+Right — back / forward (when not typing)
       if (e.metaKey && e.key === "ArrowLeft" && !isTyping) {
         e.preventDefault();
         getActiveWebview()?.goBack?.();
@@ -152,14 +247,109 @@ export default function App() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [authenticated, activePlatform]);
+  }, [authenticated, activePlatform, terminalOpen]);
+
+  const prevAuthenticated = useRef(authenticated);
+  useEffect(() => {
+    if (!prevAuthenticated.current && authenticated) {
+      setTimeout(() => {
+        const webviews = document.querySelectorAll("webview");
+        webviews.forEach((wv) => (wv as any).reload && (wv as any).reload());
+      }, 500);
+    }
+    prevAuthenticated.current = authenticated;
+  }, [authenticated]);
+
+  const renderTerminalSection = () => {
+    if (!terminalOpen) return null;
+
+    const isHorizontal = isHorizontalDock(terminalDock);
+    const resizeHandle = (
+      <div
+        onMouseDown={handleResizeMouseDown}
+        className={`shrink-0 transition-colors hover:bg-jexxxus-pink/40 ${
+          isHorizontal
+            ? "h-1 cursor-row-resize"
+            : "w-1 cursor-col-resize"
+        }`}
+        style={{ background: "var(--border-color)" }}
+      />
+    );
+
+    const borderClass =
+      terminalDock === "left"
+        ? "border-r"
+        : terminalDock === "right"
+          ? "border-l"
+          : terminalDock === "top"
+            ? "border-b"
+            : "border-t";
+
+    const terminalShell = (
+      <div
+        className={`shrink-0 overflow-hidden ${isHorizontal ? "w-full" : "h-full"} ${borderClass}`}
+        style={{
+          ...(isHorizontal
+            ? { height: `${terminalSize}px` }
+            : { width: `${terminalSize}px` }),
+          background: "var(--bg-primary)",
+          borderColor: "var(--border-color)",
+        }}
+      >
+        <TerminalPanel
+          dock={terminalDock}
+          panelSize={terminalSize}
+          onDockDragStart={handleDockDragStart}
+          onDockDragEnd={handleDockDragEnd}
+          dockPreview={dockPreview}
+        />
+      </div>
+    );
+
+    if (terminalDock === "top") {
+      return (
+        <>
+          {terminalShell}
+          {resizeHandle}
+        </>
+      );
+    }
+    if (terminalDock === "bottom") {
+      return (
+        <>
+          {resizeHandle}
+          {terminalShell}
+        </>
+      );
+    }
+    if (terminalDock === "left") {
+      return (
+        <>
+          {terminalShell}
+          {resizeHandle}
+        </>
+      );
+    }
+    return (
+      <>
+        {resizeHandle}
+        {terminalShell}
+      </>
+    );
+  };
 
   if (authChecking) {
     return (
-      <div className="flex h-screen items-center justify-center" style={{ background: "var(--bg-primary)" }}>
+      <div
+        className="flex h-screen items-center justify-center"
+        style={{ background: "var(--bg-primary)" }}
+      >
         <div className="crt-overlay" />
         <div className="grain-overlay" />
-        <div className="font-extended text-sm animate-pulse relative z-10" style={{ color: "var(--text-primary)" }}>
+        <div
+          className="font-extended text-sm animate-pulse relative z-10"
+          style={{ color: "var(--text-primary)" }}
+        >
           JEXXXUS
         </div>
       </div>
@@ -173,7 +363,6 @@ export default function App() {
         <div className="grain-overlay" />
         <LoginScreen
           onAuthenticated={() => {
-            // Cookies are already set by the time this fires (in pollDeviceAuth)
             setAuthenticated(true);
           }}
         />
@@ -182,22 +371,50 @@ export default function App() {
   }
 
   const platforms = window.jexxxus.platforms.list();
+  const horizontalDock = isHorizontalDock(terminalDock);
 
-  // Track auth to trigger webview reload
-  const prevAuthenticated = useRef(authenticated);
-  useEffect(() => {
-    if (!prevAuthenticated.current && authenticated) {
-      // Auth just succeeded — reload all webviews to pick up cookies
-      setTimeout(() => {
-        const webviews = document.querySelectorAll("webview");
-        webviews.forEach((wv) => (wv as any).reload && (wv as any).reload());
-      }, 500);
-    }
-    prevAuthenticated.current = authenticated;
-  }, [authenticated]);
+  const platformGrid = (
+    <div
+      className="min-h-0 min-w-0 flex-1"
+      style={{
+        display: "grid",
+        gridTemplateAreas: '"stack"',
+        gridTemplateRows: "1fr",
+        gridTemplateColumns: "1fr",
+      }}
+    >
+      {platforms.map((p) => (
+        <PlatformView
+          key={p.id}
+          url={p.url}
+          active={p.id === activePlatform}
+          platformId={p.id}
+        />
+      ))}
+    </div>
+  );
+
+  const mainContent = (
+    <div
+      className={`flex min-h-0 min-w-0 flex-1 ${
+        horizontalDock ? "flex-col" : "flex-row"
+      }`}
+    >
+      {terminalDock === "top" && renderTerminalSection()}
+      {terminalDock === "left" && renderTerminalSection()}
+
+      {platformGrid}
+
+      {terminalDock === "right" && renderTerminalSection()}
+      {terminalDock === "bottom" && renderTerminalSection()}
+    </div>
+  );
 
   return (
-    <div className="flex h-screen" style={{ background: "var(--bg-primary)", color: "var(--text-primary)" }}>
+    <div
+      className="flex h-screen"
+      style={{ background: "var(--bg-primary)", color: "var(--text-primary)" }}
+    >
       <Sidebar
         activePlatform={activePlatform}
         onSelect={setActivePlatform}
@@ -205,9 +422,18 @@ export default function App() {
         terminalOpen={terminalOpen}
       />
 
-      <div className="flex flex-1 flex-col min-w-0">
-        <div className="title-bar-drag relative flex items-center justify-between h-12 px-4 border-b" style={{ background: "var(--bg-inset)", borderColor: "var(--border-color)" }}>
-          <div className="font-extended text-xs relative z-10" style={{ color: "var(--text-muted)" }}>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div
+          className="title-bar-drag relative flex h-12 items-center justify-between border-b px-4"
+          style={{
+            background: "var(--bg-inset)",
+            borderColor: "var(--border-color)",
+          }}
+        >
+          <div
+            className="font-extended relative z-10 text-xs"
+            style={{ color: "var(--text-muted)" }}
+          >
             {platforms.find((p) => p.id === activePlatform)?.label}
           </div>
           <div className="relative z-10 flex items-center gap-3">
@@ -217,36 +443,7 @@ export default function App() {
           </div>
         </div>
 
-        <div className="flex flex-1 min-h-0 relative">
-          {/* ALL webviews rendered simultaneously — inactive hidden via CSS.
-              This preserves navigation state when switching tabs. */}
-          <div className="flex-1 min-w-0 absolute inset-0">
-            {platforms.map((p) => (
-              <PlatformView
-                key={p.id}
-                url={p.url}
-                active={p.id === activePlatform}
-                platformId={p.id}
-              />
-            ))}
-          </div>
-
-          {terminalOpen && (
-            <>
-              <div
-                onMouseDown={handleMouseDown}
-                className="w-1 cursor-col-resize hover:bg-jexxxus-pink/40 transition-colors shrink-0"
-                style={{ background: "var(--border-color)" }}
-              />
-              <div
-                style={{ width: `${terminalWidth}px`, background: "var(--bg-primary)" }}
-                className="border-l shrink-0"
-              >
-                <TerminalPanel />
-              </div>
-            </>
-          )}
-        </div>
+        {mainContent}
       </div>
     </div>
   );

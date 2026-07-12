@@ -29,7 +29,8 @@ Owned by the JEXXXUS desktop engineering team.
 - **Packaging:** electron-builder (DMG/NSIS/AppImage)
 - **Auto-updates:** electron-updater from GitHub releases (`blxckbooklabs/jexxx.us-desktop`)
 - **Auth:** Clerk device flow via `https://secure.jexxx.us`
-- **Terminal:** child_process spawn of `jexxxus` CLI binary (node-pty in M2)
+- **Terminal:** node-pty spawn of `jexxxus` CLI binary (via `node` cmd + script path)
+  - **Gotcha:** node-pty's `spawn-helper` binary needs `+x` after `npm install` (fixed in `postinstall`)
 
 ### Process Structure
 
@@ -82,6 +83,7 @@ src/
 ### Platform Webviews
 
 Each platform loads in an Electron `<webview>` tag:
+
 - BLXCKBOOK → `https://blxckbook.jexxx.us`
 - BLXCKCHAT → `https://blxckchat.jexxx.us`
 - NXT.spread → `https://dxsh.nxt.jexxx.us`
@@ -93,10 +95,15 @@ External links open in the default browser (not in-app).
 
 ### CLI Terminal
 
-- Pull-out panel on the right side (toggle via sidebar terminal icon)
-- Spawns the `jexxxus` CLI binary (bundled or on PATH)
-- Streams stdout/stderr to renderer via IPC
-- Input from renderer written to stdin
+- Pull-out panel (toggle via sidebar terminal icon); dock to **right**, **left**, **top**, or **bottom**
+- Drag the **JEXXXUS CLI** header to snap the panel to any screen edge; position persists in `localStorage`
+- Edge resize handle adjusts width (left/right) or height (top/bottom); size persists in `localStorage`
+- Spawns the `jexxxus` CLI binary via node-pty (node + script path)
+- Streams stdout/stderr to renderer via IPC (with ANSI sequences preserved for xterm.js)
+- Keystrokes use fire-and-forget `terminal:write` IPC (not invoke) so blessed TUI input stays responsive
+- `terminal:focus` IPC refocuses main `webContents` and blurs webviews so xterm receives keyboard input
+- Uses `@xterm/xterm` in the renderer for proper terminal emulation (ANSI escape code rendering)
+- ResizeObserver on panel + container syncs xterm cols/rows with PTY via IPC on every dimension change
 
 ## 4. Work Guidance
 
@@ -107,6 +114,12 @@ External links open in the default browser (not in-app).
 - Reference app: `hermes-desktop` (electron-vite + electron-builder pattern)
 - After changes: push to GitHub (auto-deploy via Vercel is not applicable;
   users get updates via electron-updater from GitHub releases)
+
+### Known Issues
+
+- **node-pty permissions:** After `npm install`, `node-pty` prebuilds (`spawn-helper`, `pty.node`) sometimes lack execute permission on macOS. `postinstall` runs `chmod +x` to fix this. If `posix_spawnp failed` errors occur, check permissions manually:
+  `chmod +x node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper node_modules/node-pty/prebuilds/darwin-arm64/pty.node`
+- **Webviews:** Multiple webviews stack via CSS Grid (`grid-area: stack`) in a single-cell grid container with `grid-template-rows/columns: 1fr` and `min-h-0` on the flex chain. Each `PlatformView` uses a `ResizeObserver` to set explicit pixel `width`/`height` on the `<webview>` tag (Electron guest views ignore percentage sizing). `autosize="on"` and `position: absolute; inset: 0` on the webview fill the measured container. `visibility: visible/hidden` toggles which is shown. Inactive webviews keep their navigation state (they stay mounted and running).
 
 ## 5. Verification
 

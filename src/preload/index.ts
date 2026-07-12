@@ -25,33 +25,58 @@ const api = {
   // Terminal (JEXXXUS CLI)
   terminal: {
     spawn: () => ipcRenderer.invoke("terminal:spawn"),
-    write: (data: string) => ipcRenderer.invoke("terminal:write", data),
+    write: (data: string) => ipcRenderer.send("terminal:write", data),
     kill: () => ipcRenderer.invoke("terminal:kill"),
+    focus: () => ipcRenderer.invoke("terminal:focus"),
     resize: (cols: number, rows: number) =>
       ipcRenderer.invoke("terminal:resize", cols, rows),
-    onData: (callback: (data: string) => void) =>
-      ipcRenderer.on("terminal:data", (_e, data) => callback(data)),
-    onExit: (callback: (data: { code: number | null }) => void) =>
-      ipcRenderer.on("terminal:exit", (_e, data) => callback(data)),
+    onData: (callback: (data: string) => void) => {
+      const handler = (_e: unknown, data: string) => callback(data);
+      ipcRenderer.on("terminal:data", handler);
+      return () => {
+        ipcRenderer.removeListener("terminal:data", handler);
+      };
+    },
+    onExit: (callback: (data: { code: number | null }) => void) => {
+      const handler = (_e: unknown, data: { code: number | null }) =>
+        callback(data);
+      ipcRenderer.on("terminal:exit", handler);
+      return () => {
+        ipcRenderer.removeListener("terminal:exit", handler);
+      };
+    },
   },
 
   // Platform info — default order: BLXCKBOOK, NXT, BLXCKCHAT, TV, VEIL, Music
   platforms: {
     list: () =>
       [
-        { id: "blxckbook", label: "BLXCKBOOK", url: "https://dxsh.blxckbook.jexxx.us" },
+        {
+          id: "blxckbook",
+          label: "BLXCKBOOK",
+          url: "https://dxsh.blxckbook.jexxx.us",
+        },
         { id: "nxt", label: "NXT.spread", url: "https://dxsh.nxt.jexxx.us" },
-        { id: "blxckchat", label: "BLXCKCHAT", url: "https://blxckchat.jexxx.us/chat" },
+        {
+          id: "blxckchat",
+          label: "BLXCKCHAT",
+          url: "https://blxckchat.jexxx.us/chat",
+        },
         { id: "tv", label: "JEXXXUS | TV", url: "https://tv.jexxx.us" },
         { id: "veil", label: "VEIL", url: "https://veil.jexxx.us" },
-        { id: "music", label: "JEXXXUS | Music", url: "https://music.jexxx.us" },
+        {
+          id: "music",
+          label: "JEXXXUS | Music",
+          url: "https://music.jexxx.us",
+        },
       ] as const,
   },
 
   // Theme sync — monitors jexxxus-theme cookie from webviews
   theme: {
     get: () => ipcRenderer.invoke("theme:get"),
-    set: (theme: "light" | "dark" | "system") => ipcRenderer.invoke("theme:set", theme),
+    set: (theme: "light" | "dark" | "system") =>
+      ipcRenderer.invoke("theme:set", theme),
     onChange: (callback: (theme: "light" | "dark" | "system") => void) =>
       ipcRenderer.on("theme:change", (_e, theme) => callback(theme)),
   },

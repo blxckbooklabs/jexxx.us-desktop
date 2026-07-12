@@ -46,9 +46,9 @@ export function createMainWindow(): BrowserWindow {
   mainWindow.webContents.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown") return;
     const isCmd = input.meta && !input.control;
-    const isZoomIn = isCmd && input.key === "=" && input.shift; // Cmd+Shift+=
-    const isZoomOut = isCmd && (input.key === "-" || input.key === "="); // Cmd+- or Cmd+= (no shift)
-    const isReset = isCmd && (input.key === "0" || input.key === ")" ); // Cmd+0
+    const isZoomIn = isCmd && input.key === "="; // Cmd+= (the key that produces +, or Cmd+Shift+= for explicit +)
+    const isZoomOut = isCmd && input.key === "-"; // Cmd+-
+    const isReset = isCmd && (input.key === "0" || input.key === ")"); // Cmd+0
 
     if (isZoomIn) {
       event.preventDefault();
