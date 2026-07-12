@@ -2,6 +2,7 @@ import { app, BrowserWindow } from "electron";
 import { createMainWindow } from "./window.js";
 import { initUpdater } from "./updater.js";
 import { registerIpcHandlers } from "./ipc/index.js";
+import { restoreAuthSession } from "./auth.js";
 import { clearTerminalWindow, setTerminalWindow } from "./terminal.js";
 import { initThemeMonitoring } from "./theme.js";
 import {
@@ -9,8 +10,9 @@ import {
   setShellWebContents,
 } from "./platform-zoom.js";
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   registerIpcHandlers();
+  await restoreAuthSession();
   const bindMainWindow = (win: BrowserWindow) => {
     setShellWebContents(win.webContents);
     attachWebviewGuestAutoRegister(win.webContents);

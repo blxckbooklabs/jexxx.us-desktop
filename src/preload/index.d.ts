@@ -21,6 +21,8 @@ interface JexxxusApi {
       token: string;
       email: string;
       userId: string;
+      fullName?: string;
+      imageUrl?: string | null;
     } | null>;
     logout: () => Promise<{ success: boolean }>;
   };

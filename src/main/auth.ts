@@ -1,5 +1,12 @@
 import { ipcMain, session } from "electron";
 import { SECURE_BASE_URL } from "../shared/constants.js";
+import {
+  clearPersistedSession,
+  loadCliCredentialsFallback,
+  loadPersistedSession,
+  savePersistedSession,
+  type PersistedAuthSession,
+} from "./auth-store.js";
 
 interface DevicePollResponse {
   status: "pending" | "authorized" | "consumed" | "denied" | "expired" | "not_found";
@@ -9,22 +16,55 @@ interface DevicePollResponse {
   userId?: string;
   email?: string;
   fullName?: string;
+  imageUrl?: string | null;
   error?: string;
 }
 
-let cachedSession: {
+interface TokenRefreshResponse {
+  accessToken: string;
+  expiresAt: string;
+  userId: string;
+  email: string;
+  fullName?: string;
+  imageUrl?: string | null;
+  error?: string;
+}
+
+export interface AuthSession {
   token: string;
   refreshToken?: string;
   expiresAt?: string;
   email: string;
   userId: string;
   fullName?: string;
-} | null = null;
+  imageUrl?: string | null;
+}
 
+let cachedSession: AuthSession | null = null;
 let activeFlow: { codeVerifier: string } | null = null;
 
-export function getStoredSession() {
+const REFRESH_BUFFER_MS = 5 * 60 * 1000;
+
+export function getStoredSession(): AuthSession | null {
   return cachedSession;
+}
+
+function tokenExpiryMs(expiresAt?: string): number | null {
+  if (!expiresAt) return null;
+  const ms = new Date(expiresAt).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function tokenNeedsRefresh(expiresAt?: string): boolean {
+  const expiry = tokenExpiryMs(expiresAt);
+  if (expiry === null) return false;
+  return expiry - Date.now() < REFRESH_BUFFER_MS;
+}
+
+function tokenIsExpired(expiresAt?: string): boolean {
+  const expiry = tokenExpiryMs(expiresAt);
+  if (expiry === null) return false;
+  return expiry <= Date.now();
 }
 
 function generateCodeVerifier(): string {
@@ -62,7 +102,10 @@ const CLERK_SESSION_COOKIE_NAMES = ["__session", "__clerk_db_jwt"] as const;
  * Inject Clerk session cookies into the default session so all webviews
  * (partition persist:default) are authenticated on .jexxx.us domains.
  */
-async function injectClerkCookies(accessToken: string, expiresAt?: string): Promise<void> {
+export async function injectClerkCookies(
+  accessToken: string,
+  expiresAt?: string,
+): Promise<void> {
   const ses = session.defaultSession;
   const expirationDate = expiresAt
     ? Math.floor(new Date(expiresAt).getTime() / 1000)
@@ -87,6 +130,100 @@ async function injectClerkCookies(accessToken: string, expiresAt?: string): Prom
   } catch (err) {
     console.error("[auth] Failed to inject Clerk cookies:", err);
   }
+}
+
+function toCachedSession(data: PersistedAuthSession): AuthSession {
+  return {
+    token: data.token,
+    refreshToken: data.refreshToken,
+    expiresAt: data.expiresAt,
+    email: data.email,
+    userId: data.userId,
+    fullName: data.fullName,
+    imageUrl: data.imageUrl ?? null,
+  };
+}
+
+async function persistSession(data: PersistedAuthSession): Promise<void> {
+  cachedSession = toCachedSession(data);
+  await savePersistedSession({
+    ...data,
+    refreshedAt: data.refreshedAt ?? new Date().toISOString(),
+  });
+  await injectClerkCookies(data.token, data.expiresAt);
+}
+
+async function refreshAccessToken(refreshToken: string): Promise<PersistedAuthSession> {
+  const res = await fetch(`${SECURE_BASE_URL}/api/auth/cli/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refreshToken }),
+  });
+
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? `Token refresh failed: ${res.status}`);
+  }
+
+  const result = (await res.json()) as TokenRefreshResponse;
+  const existing = cachedSession;
+
+  return {
+    token: result.accessToken,
+    refreshToken,
+    expiresAt: result.expiresAt,
+    email: result.email ?? existing?.email ?? "",
+    userId: result.userId ?? existing?.userId ?? "",
+    fullName: result.fullName ?? existing?.fullName,
+    imageUrl: result.imageUrl ?? existing?.imageUrl ?? null,
+    refreshedAt: new Date().toISOString(),
+  };
+}
+
+async function hydrateSession(stored: PersistedAuthSession): Promise<AuthSession | null> {
+  if (!stored.token || !stored.userId || !stored.email) {
+    return null;
+  }
+
+  let sessionData = stored;
+
+  if (
+    stored.refreshToken &&
+    (tokenIsExpired(stored.expiresAt) || tokenNeedsRefresh(stored.expiresAt))
+  ) {
+    try {
+      sessionData = await refreshAccessToken(stored.refreshToken);
+    } catch (err) {
+      console.warn("[auth] Stored session refresh failed:", err);
+      await clearPersistedSession();
+      cachedSession = null;
+      return null;
+    }
+  } else if (tokenIsExpired(stored.expiresAt) && !stored.refreshToken) {
+    await clearPersistedSession();
+    cachedSession = null;
+    return null;
+  }
+
+  await persistSession(sessionData);
+  return cachedSession;
+}
+
+/** Load keychain / CLI credentials and re-inject Clerk cookies before the UI mounts. */
+export async function restoreAuthSession(): Promise<AuthSession | null> {
+  let stored = await loadPersistedSession();
+  if (!stored) {
+    stored = loadCliCredentialsFallback();
+    if (stored) {
+      await savePersistedSession(stored);
+    }
+  }
+
+  if (!stored) {
+    return null;
+  }
+
+  return hydrateSession(stored);
 }
 
 export async function startDeviceAuth(): Promise<{
@@ -126,17 +263,16 @@ export async function pollDeviceAuth(userCode: string): Promise<{
     if (!res.ok) throw new Error(`Device auth poll failed: ${res.status}`);
     const result = (await res.json()) as DevicePollResponse;
 
-    // Poll endpoint always returns "consumed" (with tokens) once browser consent completes.
     if (result.status === "consumed" && result.accessToken) {
-      cachedSession = {
+      await persistSession({
         token: result.accessToken,
         refreshToken: result.refreshToken,
         expiresAt: result.expiresAt,
         email: result.email ?? "",
         userId: result.userId ?? "",
         fullName: result.fullName,
-      };
-      await injectClerkCookies(result.accessToken, result.expiresAt);
+        imageUrl: result.imageUrl ?? null,
+      });
       activeFlow = null;
     } else if (result.status === "expired" || result.status === "denied") {
       activeFlow = null;
@@ -159,10 +295,10 @@ ipcMain.handle("auth:get-session", () => cachedSession);
 ipcMain.handle("auth:logout", async () => {
   cachedSession = null;
   activeFlow = null;
+  await clearPersistedSession();
   try {
     const ses = session.defaultSession;
     const cookies = await ses.cookies.get({ domain: ".jexxx.us" });
-    // Clear all Clerk-related cookies: __clerk_db_jwt, __session, __client, etc.
     const clerkCookieNames = ["__clerk_db_jwt", "__session", "__client", "client-uat", "client-preloaded-state"];
     for (const cookie of cookies) {
       if (clerkCookieNames.includes(cookie.name)) {
