@@ -3,6 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import type { TerminalDock } from "../../../shared/terminal-dock";
+import { burstFit, waitForNonZeroSize } from "../lib/terminal-layout";
 
 interface TerminalPanelProps {
   open: boolean;
@@ -52,6 +53,9 @@ const DOCK_OPTIONS: { id: TerminalDock; title: string }[] = [
   { id: "right", title: "Dock right" },
 ];
 
+const MIN_FIT_WIDTH = 80;
+const MIN_FIT_HEIGHT = 40;
+
 export default function TerminalPanel({
   open,
   dock,
@@ -63,9 +67,14 @@ export default function TerminalPanel({
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const fitRafRef = useRef<number | null>(null);
+  const layoutSyncTokenRef = useRef(0);
   const lastAppliedSizeRef = useRef({ cols: 0, rows: 0 });
+  const openedRef = useRef(false);
   const spawnedRef = useRef(false);
+  const openRef = useRef(open);
   const [running, setRunning] = useState(false);
+
+  openRef.current = open;
 
   const focusTerminal = useCallback(() => {
     blurWebviews();
@@ -74,35 +83,78 @@ export default function TerminalPanel({
     termRef.current?.focus();
   }, []);
 
-  const fitTerminal = useCallback(() => {
+  const fitTerminal = useCallback((force = false) => {
     const fitAddon = fitRef.current;
     const term = termRef.current;
-    if (!fitAddon || !term) return;
+    const container = terminalContainerRef.current;
+    if (!fitAddon || !term || !container) return false;
+
+    const { width, height } = container.getBoundingClientRect();
+    if (width < MIN_FIT_WIDTH || height < MIN_FIT_HEIGHT) {
+      return false;
+    }
+
     try {
       fitAddon.fit();
       const { cols, rows } = term;
       if (
+        !force &&
         cols === lastAppliedSizeRef.current.cols &&
         rows === lastAppliedSizeRef.current.rows
       ) {
-        return;
+        return true;
       }
       lastAppliedSizeRef.current = { cols, rows };
       window.jexxxus.terminal.resize(cols, rows);
+      term.refresh(0, term.rows - 1);
+      return true;
     } catch {
-      /* container may not have dimensions yet */
+      return false;
     }
   }, []);
 
-  const scheduleFit = useCallback(() => {
-    if (fitRafRef.current !== null) {
-      cancelAnimationFrame(fitRafRef.current);
-    }
-    fitRafRef.current = requestAnimationFrame(() => {
-      fitRafRef.current = null;
-      fitTerminal();
-    });
-  }, [fitTerminal]);
+  const scheduleFit = useCallback(
+    (force = false) => {
+      if (fitRafRef.current !== null) {
+        cancelAnimationFrame(fitRafRef.current);
+      }
+      fitRafRef.current = requestAnimationFrame(() => {
+        fitRafRef.current = null;
+        fitTerminal(force);
+      });
+    },
+    [fitTerminal],
+  );
+
+  const syncLayout = useCallback(
+    async (opts?: { focus?: boolean; force?: boolean }) => {
+      const container = terminalContainerRef.current;
+      const term = termRef.current;
+      if (!container || !term || !open) return;
+
+      const token = ++layoutSyncTokenRef.current;
+      const sized = await waitForNonZeroSize(container);
+      if (!sized || token !== layoutSyncTokenRef.current) return;
+
+      if (!openedRef.current) {
+        term.open(container);
+        openedRef.current = true;
+      }
+
+      if (opts?.force) {
+        lastAppliedSizeRef.current = { cols: 0, rows: 0 };
+      }
+
+      burstFit(() => {
+        fitTerminal(opts?.force ?? false);
+      });
+
+      if (opts?.focus) {
+        focusTerminal();
+      }
+    },
+    [fitTerminal, focusTerminal, open],
+  );
 
   const ensureSpawned = useCallback(async () => {
     const status = await window.jexxxus.terminal.isRunning();
@@ -161,12 +213,6 @@ export default function TerminalPanel({
     termRef.current = term;
     fitRef.current = fitAddon;
 
-    if (terminalContainerRef.current) {
-      term.open(terminalContainerRef.current);
-    }
-
-    void ensureSpawned();
-
     const disposeData = window.jexxxus.terminal.onData((data: string) => {
       term.write(data);
     });
@@ -185,7 +231,7 @@ export default function TerminalPanel({
 
     const container = terminalContainerRef.current;
     const observer = new ResizeObserver(() => {
-      scheduleFit();
+      if (openRef.current) scheduleFit();
     });
 
     if (container) {
@@ -194,6 +240,7 @@ export default function TerminalPanel({
     }
 
     return () => {
+      layoutSyncTokenRef.current += 1;
       if (fitRafRef.current !== null) {
         cancelAnimationFrame(fitRafRef.current);
       }
@@ -205,23 +252,27 @@ export default function TerminalPanel({
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
+      openedRef.current = false;
       lastAppliedSizeRef.current = { cols: 0, rows: 0 };
       spawnedRef.current = false;
     };
-  }, [ensureSpawned, focusTerminal, scheduleFit]);
+  }, [focusTerminal, scheduleFit]);
 
   useEffect(() => {
     if (!open) return;
-    void ensureSpawned().then(() => {
-      scheduleFit();
-      focusTerminal();
-    });
-  }, [open, ensureSpawned, scheduleFit, focusTerminal]);
+
+    void (async () => {
+      await syncLayout({ focus: true, force: true });
+      await ensureSpawned();
+      await syncLayout({ force: true });
+    })();
+  }, [open, ensureSpawned, syncLayout]);
 
   useEffect(() => {
     if (!open) return;
-    scheduleFit();
-  }, [panelSize, dock, open, scheduleFit]);
+    lastAppliedSizeRef.current = { cols: 0, rows: 0 };
+    void syncLayout({ force: true });
+  }, [panelSize, dock, open, syncLayout]);
 
   const handleHeaderMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -237,8 +288,7 @@ export default function TerminalPanel({
     spawnedRef.current = true;
     if (result.success) {
       setRunning(true);
-      scheduleFit();
-      focusTerminal();
+      await syncLayout({ focus: true, force: true });
     } else {
       termRef.current?.write(
         `\r\n\x1b[31mFailed to restart CLI:\x1b[0m ${result.error}\r\n`,

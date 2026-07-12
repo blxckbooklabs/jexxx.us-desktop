@@ -140,16 +140,6 @@ export default function App() {
     }
   }, [authenticated]);
 
-  const handleTerminalToggle = useCallback(() => {
-    setTerminalOpen((prev) => {
-      const next = !prev;
-      if (next) {
-        setTerminalMounted(true);
-      }
-      return next;
-    });
-  }, []);
-
   useEffect(() => {
     if (!authenticated) {
       setWebviewsReady(false);
@@ -204,6 +194,19 @@ export default function App() {
     contentBoundsRef.current = bounds;
     setContentBounds(bounds);
   }, []);
+
+  const handleTerminalToggle = useCallback(() => {
+    setTerminalOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setTerminalMounted(true);
+        requestAnimationFrame(() => {
+          requestAnimationFrame(syncContentBounds);
+        });
+      }
+      return next;
+    });
+  }, [syncContentBounds]);
 
   // CLI keyboard capture is click-driven: terminal panel calls setActive(true),
   // webviews call setActive(false). Closing the panel releases CLI capture.

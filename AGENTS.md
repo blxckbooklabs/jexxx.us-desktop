@@ -115,7 +115,7 @@ External links open in the default browser (not in-app).
 - Keystrokes use fire-and-forget `terminal:write` IPC (not invoke) so blessed TUI input stays responsive
 - **Dual input:** CLI panel and active webview are both clickable while the terminal is open. `terminal:set-active(true)` only when the user clicks the CLI; webviews call `setActive(false)` on click/focus so platform shortcuts (Cmd+K, `/`, etc.) route to the guest. `before-input-event` reclaims shell focus only while CLI is the active input target
 - Uses `@xterm/xterm` in the renderer for proper terminal emulation (ANSI escape code rendering)
-- ResizeObserver on xterm container only; `scheduleFit()` debounces via `requestAnimationFrame`; skips redundant PTY resize when cols/rows unchanged
+- ResizeObserver on xterm container only; defer `term.open()` until the host has non-zero bounds (`waitForNonZeroSize`); `burstFit()` on first open and dock/size changes; skip PTY resize until container ≥ 80×40px
 - Main-process `terminal:resize` IPC debounced (32ms) with last-applied deduplication
 - `allowTransparency: false` on xterm; `.terminal-panel-host` / `.terminal-xterm-host` use CSS `contain` + `isolation` to stabilize repaints during dock/resize
 - No aggressive `attachCustomKeyEventHandler` refocus on every key; focus reclaim in `window.ts` only when shell has lost focus
