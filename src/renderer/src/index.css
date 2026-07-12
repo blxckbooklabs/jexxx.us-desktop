@@ -2,14 +2,40 @@
 
 @theme {
   --color-jexxxus-pink: #ec4899;
-  --color-jexxxus-bg: #0a0a0f;
-  --color-jexxxus-surface: #14141f;
-  --color-jexxxus-border: #1e1e2e;
 }
 
-html,
-body,
-#root {
+/* ===== Theme Variables ===== */
+:root {
+  --bg-primary: #0a0a0f;
+  --bg-surface: #14141f;
+  --bg-inset: #0d0d15;
+  --border-color: #1e1e2e;
+  --text-primary: #ffffff;
+  --text-muted: rgba(255, 255, 255, 0.6);
+  --text-faint: rgba(255, 255, 255, 0.4);
+  --scrollbar-thumb: #2a2a3e;
+  --scrollbar-hover: #ec4899;
+  --crt-opacity: 0.4;
+  --grain-blend: screen;
+  --grain-opacity: 0.025;
+}
+
+:root.light {
+  --bg-primary: #f8f8f5;
+  --bg-surface: #ffffff;
+  --bg-inset: #f0f0ed;
+  --border-color: #e0e0d8;
+  --text-primary: #1a1a1a;
+  --text-muted: rgba(0, 0, 0, 0.6);
+  --text-faint: rgba(0, 0, 0, 0.4);
+  --scrollbar-thumb: #c0c0b8;
+  --scrollbar-hover: #ec4899;
+  --crt-opacity: 0.12;
+  --grain-blend: multiply;
+  --grain-opacity: 0.02;
+}
+
+html, body, #root {
   height: 100%;
   margin: 0;
   padding: 0;
@@ -18,36 +44,122 @@ body,
 body {
   font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
+  background: var(--bg-primary);
+  color: var(--text-primary);
 }
 
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: #2a2a3e;
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #ec4899;
-}
+/* ===== Scrollbar ===== */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); }
 
-/* Draggable title bar region */
+/* ===== Draggable title bar ===== */
 .title-bar-drag {
   -webkit-app-region: drag;
   user-select: none;
 }
-
-/* Buttons inside draggable area must be clickable */
-.title-bar-drag button,
-.title-bar-drag a {
+.title-bar-drag button, .title-bar-drag a {
   -webkit-app-region: no-drag;
 }
 
-/* Terminal text */
+/* ===== Syncopate font (kingdom standard for chrome) ===== */
+.font-extended {
+  font-family: "Syncopate", "Arial Narrow", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.25em;
+  font-weight: 700;
+}
+
+/* ===== CRT Overlay — LOCAL (native UI only, not over webviews) ===== */
+.crt-overlay-local {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background:
+    linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.15) 50%),
+    linear-gradient(90deg, rgba(255, 0, 0, 0.05), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.05));
+  background-size: 100% 3px, 3px 100%;
+  pointer-events: none;
+  z-index: 50;
+  opacity: var(--crt-opacity);
+}
+
+/* ===== Grain Overlay — LOCAL (native UI only) ===== */
+.grain-overlay-local {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 49;
+  opacity: var(--grain-opacity);
+  mix-blend-mode: var(--grain-blend);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+}
+
+/* ===== CRT Overlay — FULLSCREEN (splash/login only) ===== */
+.crt-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background:
+    linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.15) 50%),
+    linear-gradient(90deg, rgba(255, 0, 0, 0.05), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.05));
+  background-size: 100% 3px, 3px 100%;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: var(--crt-opacity);
+}
+
+/* ===== Grain Overlay (kingdom standard) ===== */
+.grain-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 9998;
+  opacity: var(--grain-opacity);
+  mix-blend-mode: var(--grain-blend);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+}
+
+/* ===== VHS Rainbow Strip ===== */
+@keyframes rainbow-flow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+.vhs-rainbow-strip {
+  background: linear-gradient(90deg, #ff0080, #ec4899, #ff8000, #ffff00, #00ff80, #00bfff, #8000ff, #ff0080);
+  background-size: 400% 100%;
+  animation: rainbow-flow 6s linear infinite;
+}
+
+/* ===== VHS Glitch ===== */
+@keyframes vhs-glitch {
+  0% { transform: translate(0); filter: hue-rotate(0deg); }
+  20% { transform: translate(-1px, 1px); filter: hue-rotate(5deg); }
+  40% { transform: translate(1px, -1px); filter: hue-rotate(-5deg); }
+  60% { transform: translate(-1px, -1px); filter: hue-rotate(3deg); }
+  80% { transform: translate(1px, 1px); filter: hue-rotate(-3deg); }
+  100% { transform: translate(0); filter: hue-rotate(0deg); }
+}
+
+/* ===== Selection ===== */
+::selection {
+  background-color: #ec4899;
+  color: white;
+}
+
+/* ===== Terminal text ===== */
 .terminal-output {
   font-family: "SF Mono", "Fira Code", "Cascadia Code", monospace;
   font-size: 13px;

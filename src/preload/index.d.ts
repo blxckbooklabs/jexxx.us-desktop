@@ -28,6 +28,11 @@ interface JexxxusApi {
       url: string;
     }[];
   };
+  theme: {
+    get: () => Promise<"light" | "dark" | "system">;
+    set: (theme: "light" | "dark" | "system") => Promise<{ success: boolean }>;
+    onChange: (callback: (theme: "light" | "dark" | "system") => void) => void;
+  };
 }
 
 declare global {

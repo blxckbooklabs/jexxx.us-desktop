@@ -9,16 +9,60 @@ const TERMINAL_MIN = 300;
 const TERMINAL_MAX = 900;
 const TERMINAL_DEFAULT = 480;
 
+type Theme = "light" | "dark" | "system";
+
 export default function App() {
   const [activePlatform, setActivePlatform] = useState<string>("blxckbook");
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalWidth, setTerminalWidth] = useState(TERMINAL_DEFAULT);
   const [authenticated, setAuthenticated] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
+  const [theme, setTheme] = useState<Theme>("system");
   const draggingRef = useRef(false);
 
+  // Apply theme to document root
   useEffect(() => {
-    // Check for existing session on launch
+    const root = document.documentElement;
+    root.classList.remove("light", "dark");
+    if (theme === "light") {
+      root.classList.add("light");
+    } else if (theme === "dark") {
+      // dark is the default (no class needed — :root is dark)
+    }
+    // system: check OS preference
+    if (theme === "system") {
+      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      if (!prefersDark) {
+        root.classList.add("light");
+      }
+    }
+  }, [theme]);
+
+  // Listen for OS theme changes when in system mode
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const handler = () => {
+      if (theme === "system") {
+        const root = document.documentElement;
+        root.classList.remove("light");
+        if (!mq.matches) root.classList.add("light");
+      }
+    };
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, [theme]);
+
+  // Theme sync — listen for changes from webview cookie monitoring
+  useEffect(() => {
+    window.jexxxus.theme.get().then((t) => {
+      if (t) setTheme(t);
+    });
+    window.jexxxus.theme.onChange((t) => {
+      setTheme(t);
+    });
+  }, []);
+
+  useEffect(() => {
     window.jexxxus.auth.getSession().then((session) => {
       if (session?.token) {
         setAuthenticated(true);
@@ -37,11 +81,8 @@ export default function App() {
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (!draggingRef.current) return;
-      // Terminal is on the right side — width = window.innerWidth - e.clientX
       const newWidth = window.innerWidth - e.clientX;
-      setTerminalWidth(
-        Math.max(TERMINAL_MIN, Math.min(TERMINAL_MAX, newWidth)),
-      );
+      setTerminalWidth(Math.max(TERMINAL_MIN, Math.min(TERMINAL_MAX, newWidth)));
     };
     const handleMouseUp = () => {
       if (draggingRef.current) {
@@ -60,22 +101,32 @@ export default function App() {
 
   if (authChecking) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#0a0a0f]">
-        <div className="text-jexxxus-pink text-sm animate-pulse">Loading JEXXXUS…</div>
+      <div className="flex h-screen items-center justify-center" style={{ background: "var(--bg-primary)" }}>
+        <div className="crt-overlay" />
+        <div className="grain-overlay" />
+        <div className="font-extended text-jexxxus-pink text-sm animate-pulse relative z-10">
+          JEXXXUS
+        </div>
       </div>
     );
   }
 
   if (!authenticated) {
-    return <LoginScreen onAuthenticated={() => setAuthenticated(true)} />;
+    return (
+      <>
+        <div className="crt-overlay" />
+        <div className="grain-overlay" />
+        <LoginScreen onAuthenticated={() => setAuthenticated(true)} />
+      </>
+    );
   }
 
   const platforms = window.jexxxus.platforms.list();
   const active = platforms.find((p) => p.id === activePlatform) ?? platforms[0];
 
   return (
-    <div className="flex h-screen bg-[#0a0a0f] text-white">
-      {/* Sidebar */}
+    <div className="flex h-screen" style={{ background: "var(--bg-primary)", color: "var(--text-primary)" }}>
+      {/* Sidebar — has its own local CRT/grain overlay */}
       <Sidebar
         activePlatform={activePlatform}
         onSelect={setActivePlatform}
@@ -85,31 +136,35 @@ export default function App() {
 
       {/* Main content area */}
       <div className="flex flex-1 flex-col min-w-0">
-        {/* Top bar with update indicator */}
-        <div className="title-bar-drag flex items-center justify-between h-12 px-4 border-b border-jexxxus-border bg-[#0d0d15]">
-          <div className="text-xs text-white/60 font-medium tracking-wide">
+        {/* Top bar with update indicator — local overlay only on the bar */}
+        <div className="title-bar-drag relative flex items-center justify-between h-12 px-4 border-b" style={{ background: "var(--bg-inset)", borderColor: "var(--border-color)" }}>
+          <div className="crt-overlay-local" />
+          <div className="grain-overlay-local" />
+          <div className="font-extended text-xs relative z-10" style={{ color: "var(--text-muted)" }}>
             {active?.label}
           </div>
-          <UpdateIndicator />
+          <div className="relative z-10">
+            <UpdateIndicator />
+          </div>
         </div>
 
-        {/* Platform webview + terminal panel */}
+        {/* Platform webview + terminal panel — NO overlay on webview */}
         <div className="flex flex-1 min-h-0">
           <div className="flex-1 min-w-0">
             {active && <PlatformView key={active.id} url={active.url} />}
           </div>
 
-          {/* Resizable terminal panel */}
+          {/* Resizable terminal panel — has its own local overlay */}
           {terminalOpen && (
             <>
-              {/* Drag handle */}
               <div
                 onMouseDown={handleMouseDown}
-                className="w-1 cursor-col-resize bg-jexxxus-border hover:bg-jexxxus-pink/40 transition-colors shrink-0"
+                className="w-1 cursor-col-resize hover:bg-jexxxus-pink/40 transition-colors shrink-0"
+                style={{ background: "var(--border-color)" }}
               />
               <div
-                style={{ width: `${terminalWidth}px` }}
-                className="border-l border-jexxxus-border bg-[#0a0a0f] shrink-0"
+                style={{ width: `${terminalWidth}px`, background: "var(--bg-primary)" }}
+                className="border-l shrink-0"
               >
                 <TerminalPanel />
               </div>

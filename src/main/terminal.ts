@@ -1,9 +1,10 @@
 import { ipcMain, BrowserWindow } from "electron";
-import { spawn, ChildProcess, execSync } from "node:child_process";
+import { spawn as ptySpawn } from "node-pty";
+import { execSync } from "node:child_process";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 
-let cliProcess: ChildProcess | null = null;
+let ptyProcess: ReturnType<typeof ptySpawn> | null = null;
 let mainWindow: BrowserWindow | null = null;
 
 export function setTerminalWindow(win: BrowserWindow): void {
@@ -39,9 +40,9 @@ function findCliBinary(): { cmd: string; args: string[]; label: string } {
 }
 
 ipcMain.handle("terminal:spawn", async () => {
-  if (cliProcess) {
-    cliProcess.kill();
-    cliProcess = null;
+  if (ptyProcess) {
+    ptyProcess.kill();
+    ptyProcess = null;
   }
 
   if (!mainWindow) {
@@ -51,61 +52,52 @@ ipcMain.handle("terminal:spawn", async () => {
   const { cmd, args, label } = findCliBinary();
 
   try {
-    cliProcess = spawn(cmd, args, {
+    ptyProcess = ptySpawn(cmd, args, {
+      name: "xterm-256color",
+      cols: 80,
+      rows: 24,
       cwd: process.env.HOME,
-      env: { ...process.env, FORCE_COLOR: "1", TERM: "xterm-256color" },
-      shell: false,
+      env: { ...process.env, FORCE_COLOR: "1", TERM: "xterm-256color" } as Record<string, string>,
     });
-
-    if (!cliProcess.pid) {
-      return { success: false, error: `Failed to spawn: ${label}` };
-    }
 
     mainWindow.webContents.send("terminal:data", `\r\n[JEXXXUS CLI] ${label}\r\n\r\n`);
 
-    cliProcess.stdout?.on("data", (data: Buffer) => {
-      mainWindow?.webContents.send("terminal:data", data.toString("utf8"));
+    ptyProcess.onData((data: string) => {
+      mainWindow?.webContents.send("terminal:data", data);
     });
 
-    cliProcess.stderr?.on("data", (data: Buffer) => {
-      mainWindow?.webContents.send("terminal:data", data.toString("utf8"));
+    ptyProcess.onExit(({ exitCode }: { exitCode: number }) => {
+      mainWindow?.webContents.send("terminal:exit", { code: exitCode });
+      mainWindow?.webContents.send("terminal:data", `\r\n[CLI exited with code ${exitCode}]\r\n`);
+      ptyProcess = null;
     });
 
-    cliProcess.on("exit", (code) => {
-      mainWindow?.webContents.send("terminal:exit", { code });
-      mainWindow?.webContents.send("terminal:data", `\r\n[CLI exited with code ${code}]\r\n`);
-      cliProcess = null;
-    });
-
-    cliProcess.on("error", (err) => {
-      mainWindow?.webContents.send("terminal:data", `\r\n[CLI error: ${err.message}]\r\n`);
-      mainWindow?.webContents.send("terminal:exit", { code: -1 });
-      cliProcess = null;
-    });
-
-    return { success: true, pid: cliProcess.pid, label };
+    return { success: true, pid: ptyProcess.pid, label };
   } catch (err) {
     return { success: false, error: String(err) };
   }
 });
 
 ipcMain.handle("terminal:write", (_event, data: string) => {
-  if (cliProcess?.stdin?.writable) {
-    cliProcess.stdin.write(data);
+  if (ptyProcess) {
+    ptyProcess.write(data);
     return { success: true };
   }
   return { success: false, error: "CLI process not running" };
 });
 
 ipcMain.handle("terminal:kill", () => {
-  if (cliProcess) {
-    cliProcess.kill();
-    cliProcess = null;
+  if (ptyProcess) {
+    ptyProcess.kill();
+    ptyProcess = null;
   }
   return { success: true };
 });
 
-ipcMain.handle("terminal:resize", (_event, _cols: number, _rows: number) => {
-  // PTY resize requires node-pty (planned for M2)
+ipcMain.handle("terminal:resize", (_event, cols: number, rows: number) => {
+  if (ptyProcess) {
+    ptyProcess.resize(cols, rows);
+    return { success: true };
+  }
   return { success: true };
 });

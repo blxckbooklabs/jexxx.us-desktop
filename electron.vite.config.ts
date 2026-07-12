@@ -7,7 +7,7 @@ export default defineConfig({
   main: {
     build: {
       rollupOptions: {
-        external: ["keytar"],
+        external: ["node-pty"],
       },
     },
   },

@@ -47,6 +47,14 @@ const api = {
         { id: "music", label: "JEXXXUS | Music", url: "https://music.jexxx.us" },
       ] as const,
   },
+
+  // Theme sync — monitors jexxxus-theme cookie from webviews
+  theme: {
+    get: () => ipcRenderer.invoke("theme:get"),
+    set: (theme: "light" | "dark" | "system") => ipcRenderer.invoke("theme:set", theme),
+    onChange: (callback: (theme: "light" | "dark" | "system") => void) =>
+      ipcRenderer.on("theme:change", (_e, theme) => callback(theme)),
+  },
 };
 
 export type JexxxusApi = typeof api;

@@ -85,7 +85,10 @@ export default function Sidebar({
   };
 
   return (
-    <div className="flex w-16 flex-col items-center gap-1 border-r border-jexxxus-border bg-[#0d0d15] pt-10 pb-4">
+    <div className="relative flex w-16 flex-col items-center gap-1 border-r pt-10 pb-4" style={{ background: "var(--bg-inset)", borderColor: "var(--border-color)" }}>
+      <div className="crt-overlay-local" />
+      <div className="grain-overlay-local" />
+
       {items.map((item, index) => (
         <button
           key={item.id}
@@ -95,18 +98,19 @@ export default function Sidebar({
           onDrop={() => handleDrop(index)}
           onDragEnd={() => { setDragIndex(null); setDragOverIndex(null); }}
           onClick={() => onSelect(item.id)}
-          className={`group relative flex h-10 w-10 items-center justify-center rounded-lg transition-all duration-200 ${
+          className={`group relative z-10 flex h-10 w-10 items-center justify-center rounded-lg transition-all duration-200 ${
             activePlatform === item.id
               ? "bg-jexxxus-pink/15 text-jexxxus-pink"
-              : "text-white/40 hover:text-white/80 hover:bg-white/5"
+              : "hover:bg-white/5"
           } ${dragOverIndex === index && dragIndex !== index ? "border border-jexxxus-pink/40" : ""} ${dragIndex === index ? "opacity-40" : ""}`}
+          style={{ color: activePlatform === item.id ? undefined : "var(--text-faint)" }}
           title={item.label}
         >
           {item.icon}
           {activePlatform === item.id && (
             <span className="absolute left-0 top-1/2 h-6 w-0.5 -translate-y-1/2 rounded-full bg-jexxxus-pink" />
           )}
-          <span className="pointer-events-none absolute left-12 z-50 whitespace-nowrap rounded-md bg-jexxxus-surface px-2 py-1 text-xs text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
+          <span className="pointer-events-none absolute left-12 z-50 whitespace-nowrap rounded-md px-2 py-1 text-xs opacity-0 shadow-lg transition-opacity group-hover:opacity-100" style={{ background: "var(--bg-surface)", color: "var(--text-primary)" }}>
             {item.label}
           </span>
         </button>
@@ -116,11 +120,12 @@ export default function Sidebar({
 
       <button
         onClick={onTerminalToggle}
-        className={`flex h-10 w-10 items-center justify-center rounded-lg transition-all duration-200 ${
+        className={`relative z-10 flex h-10 w-10 items-center justify-center rounded-lg transition-all duration-200 ${
           terminalOpen
             ? "bg-jexxxus-pink/15 text-jexxxus-pink"
-            : "text-white/40 hover:text-white/80 hover:bg-white/5"
+            : "hover:bg-white/5"
         }`}
+        style={{ color: terminalOpen ? undefined : "var(--text-faint)" }}
         title="JEXXXUS CLI Terminal"
       >
         {Icons.terminal}
