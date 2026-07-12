@@ -71,14 +71,27 @@ const api = {
       })),
   },
 
-  // Per-platform zoom shortcuts (routed from main when webview has focus)
+  // Per-platform zoom — main applies setZoomFactor on webview guests
   platformZoom: {
-    onShortcut: (callback: (action: "in" | "out" | "reset") => void) => {
-      const handler = (_e: unknown, action: "in" | "out" | "reset") =>
-        callback(action);
-      ipcRenderer.on("platform-zoom:shortcut", handler);
+    registerGuest: (platformId: string, webContentsId: number) =>
+      ipcRenderer.send("platform-zoom:register-guest", {
+        platformId,
+        webContentsId,
+      }),
+    setActive: (platformId: string) =>
+      ipcRenderer.send("platform-zoom:set-active", platformId),
+    syncMap: (map: Record<string, number>) =>
+      ipcRenderer.send("platform-zoom:sync-map", map),
+    onUpdated: (
+      callback: (data: { platformId: string; zoom: number }) => void,
+    ) => {
+      const handler = (
+        _e: unknown,
+        data: { platformId: string; zoom: number },
+      ) => callback(data);
+      ipcRenderer.on("platform-zoom:updated", handler);
       return () => {
-        ipcRenderer.removeListener("platform-zoom:shortcut", handler);
+        ipcRenderer.removeListener("platform-zoom:updated", handler);
       };
     },
   },

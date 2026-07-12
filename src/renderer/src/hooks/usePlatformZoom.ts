@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   type PlatformZoomMap,
   ZOOM_DEFAULT,
@@ -18,20 +18,43 @@ export function applyWebviewZoom(
   if (!webview?.setZoomFactor) return;
   const next = clampZoom(zoom);
   safeWebviewCall(webview, (wv) => {
-    if (wv.getZoomFactor?.() === next) return;
     wv.setZoomFactor?.(next);
   });
+}
+
+function syncZoomMapToMain(map: PlatformZoomMap): void {
+  window.jexxxus?.platformZoom?.syncMap?.(map);
 }
 
 export function usePlatformZoom() {
   const [platformZoom, setPlatformZoom] =
     useState<PlatformZoomMap>(loadPlatformZoom);
 
+  useEffect(() => {
+    syncZoomMapToMain(platformZoom);
+  }, []);
+
+  useEffect(() => {
+    const platformZoomApi = window.jexxxus?.platformZoom;
+    if (!platformZoomApi?.onUpdated) return;
+
+    return platformZoomApi.onUpdated(({ platformId, zoom }) => {
+      setPlatformZoom((prev) => {
+        const next = clampZoom(zoom);
+        if (prev[platformId] === next) return prev;
+        const updated = { ...prev, [platformId]: next };
+        savePlatformZoom(updated);
+        return updated;
+      });
+    });
+  }, []);
+
   const setZoomForPlatform = useCallback((platformId: string, zoom: number) => {
     const next = clampZoom(zoom);
     setPlatformZoom((prev) => {
       const updated = { ...prev, [platformId]: next };
       savePlatformZoom(updated);
+      syncZoomMapToMain(updated);
       return updated;
     });
     return next;
@@ -44,6 +67,7 @@ export function usePlatformZoom() {
       next = clampZoom(current + delta);
       const updated = { ...prev, [platformId]: next };
       savePlatformZoom(updated);
+      syncZoomMapToMain(updated);
       return updated;
     });
     return next;

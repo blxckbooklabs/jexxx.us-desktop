@@ -9,7 +9,6 @@ import TerminalDockGuide from "./components/TerminalDockGuide";
 import LoginScreen from "./components/LoginScreen";
 import { usePlatformZoom } from "./hooks/usePlatformZoom";
 import {
-  applyZoomToPlatform,
   applyZoomToPlatforms,
   getPlatformWebview,
 } from "./lib/apply-platform-zoom";
@@ -61,8 +60,7 @@ export default function App() {
   const [contentBounds, setContentBounds] = useState<ContentBounds | null>(
     null,
   );
-  const { getZoom, adjustZoom, resetZoom, zoomStep, platformZoom } =
-    usePlatformZoom();
+  const { getZoom, platformZoom } = usePlatformZoom();
   const [authenticated, setAuthenticated] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [webviewsReady, setWebviewsReady] = useState(false);
@@ -79,25 +77,6 @@ export default function App() {
   const dockPreviewRafRef = useRef<number | null>(null);
   const platformAreaRef = useRef<HTMLDivElement>(null);
   const contentAreaRef = useRef<HTMLDivElement>(null);
-  const activePlatformRef = useRef(activePlatform);
-  activePlatformRef.current = activePlatform;
-
-  const handleZoomAction = useCallback(
-    (action: "in" | "out" | "reset") => {
-      const platformId = activePlatformRef.current;
-      let zoom = getZoom(platformId);
-      if (action === "in") {
-        zoom = adjustZoom(platformId, zoomStep);
-      } else if (action === "out") {
-        zoom = adjustZoom(platformId, -zoomStep);
-      } else {
-        zoom = resetZoom(platformId);
-      }
-      applyZoomToPlatform(platformId, zoom);
-    },
-    [adjustZoom, resetZoom, getZoom, zoomStep],
-  );
-
   useEffect(() => {
     localStorage.setItem(TERMINAL_DOCK_KEY, terminalDock);
   }, [terminalDock]);
@@ -245,15 +224,14 @@ export default function App() {
 
   useEffect(() => {
     if (!authenticated || !webviewsReady) return;
+    window.jexxxus?.platformZoom?.syncMap?.(platformZoom);
     applyZoomToPlatforms(RENDERER_PLATFORMS, getZoom);
-  }, [authenticated, webviewsReady, platformZoom, getZoom, activePlatform]);
+  }, [authenticated, webviewsReady, platformZoom, getZoom]);
 
   useEffect(() => {
     if (!authenticated) return;
-    const platformZoom = window.jexxxus?.platformZoom;
-    if (!platformZoom?.onShortcut) return;
-    return platformZoom.onShortcut(handleZoomAction);
-  }, [authenticated, handleZoomAction]);
+    window.jexxxus?.platformZoom?.setActive?.(activePlatform);
+  }, [authenticated, activePlatform]);
 
   useEffect(() => {
     const el = contentAreaRef.current;
@@ -405,7 +383,7 @@ export default function App() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [authenticated, activePlatform, handleZoomAction]);
+  }, [authenticated, activePlatform]);
 
   useEffect(() => {
     if (!authenticated || !webviewsReady) return;

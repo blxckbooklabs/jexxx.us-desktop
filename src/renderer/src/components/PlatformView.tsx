@@ -1,5 +1,6 @@
 import { useRef, useEffect, useState, useCallback } from "react";
 import { applyThemeToWebview, type AppTheme } from "../lib/apply-platform-theme";
+import { registerPlatformGuest } from "../lib/apply-platform-zoom";
 import { safeWebviewCall, type WebviewTag } from "../lib/webview";
 
 interface PlatformViewProps {
@@ -82,10 +83,22 @@ export default function PlatformView({
     const webview = webviewRef.current;
     if (!webview || !loadEnabled) return;
 
+    const registerGuest = () => {
+      registerPlatformGuest(platformId, webview);
+    };
+
     const handleDomReady = () => {
       setGuestReady(true);
       applyGuestApis();
       applyThemeToWebview(webview, appTheme);
+      registerGuest();
+      safeWebviewCall(webview, (wv) => {
+        wv.setZoomFactor?.(zoomFactor);
+      });
+    };
+
+    const handleDidAttach = () => {
+      registerGuest();
     };
 
     const handleFinishLoad = () => {
@@ -94,6 +107,10 @@ export default function PlatformView({
       setHasLoaded(true);
       applyGuestApis();
       applyThemeToWebview(webview, appTheme);
+      registerGuest();
+      safeWebviewCall(webview, (wv) => {
+        wv.setZoomFactor?.(zoomFactor);
+      });
     };
 
     const handleFailLoad = (_e: unknown) => {
@@ -126,6 +143,7 @@ export default function PlatformView({
     };
 
     webview.addEventListener("dom-ready", handleDomReady);
+    webview.addEventListener("did-attach", handleDidAttach);
     webview.addEventListener("did-finish-load", handleFinishLoad);
     webview.addEventListener("did-fail-load", handleFailLoad);
     webview.addEventListener("did-start-loading", handleDidStartLoading);
@@ -134,13 +152,14 @@ export default function PlatformView({
 
     return () => {
       webview.removeEventListener("dom-ready", handleDomReady);
+      webview.removeEventListener("did-attach", handleDidAttach);
       webview.removeEventListener("did-finish-load", handleFinishLoad);
       webview.removeEventListener("did-fail-load", handleFailLoad);
       webview.removeEventListener("did-start-loading", handleDidStartLoading);
       webview.removeEventListener("resize", handleResize);
       webview.removeEventListener("focus", handleWebviewFocus);
     };
-  }, [hasLoaded, url, loadEnabled, syncWebviewSize, applyGuestApis, appTheme]);
+  }, [hasLoaded, url, loadEnabled, syncWebviewSize, applyGuestApis, appTheme, platformId, zoomFactor]);
 
   useEffect(() => {
     if (!loadEnabled) return;
@@ -168,15 +187,17 @@ export default function PlatformView({
 
   useEffect(() => {
     if (!active || !loadEnabled) return;
+    window.jexxxus?.platformZoom?.setActive?.(platformId);
     requestAnimationFrame(() => {
       syncWebviewSize();
+      registerPlatformGuest(platformId, webviewRef.current);
       safeWebviewCall(webviewRef.current, (wv) => {
         wv.setZoomFactor?.(zoomFactor);
       });
       applyThemeToWebview(webviewRef.current, appTheme);
       webviewRef.current?.focus();
     });
-  }, [active, loadEnabled, syncWebviewSize, zoomFactor, appTheme]);
+  }, [active, loadEnabled, syncWebviewSize, zoomFactor, appTheme, platformId]);
 
   return (
     <div

@@ -1,6 +1,15 @@
 import { applyWebviewZoom } from "../hooks/usePlatformZoom";
 import type { WebviewTag } from "./webview";
 
+export function registerPlatformGuest(
+  platformId: string,
+  webview: WebviewTag | null | undefined,
+): void {
+  const webContentsId = webview?.getWebContentsId?.();
+  if (webContentsId == null) return;
+  window.jexxxus?.platformZoom?.registerGuest?.(platformId, webContentsId);
+}
+
 export function getPlatformWebview(platformId: string): WebviewTag | null {
   const wrapper = document.querySelector(
     `[data-platform-id="${platformId}"]`,

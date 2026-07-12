@@ -49,8 +49,11 @@ interface JexxxusApi {
     }[];
   };
   platformZoom: {
-    onShortcut: (
-      callback: (action: "in" | "out" | "reset") => void,
+    registerGuest: (platformId: string, webContentsId: number) => void;
+    setActive: (platformId: string) => void;
+    syncMap: (map: Record<string, number>) => void;
+    onUpdated: (
+      callback: (data: { platformId: string; zoom: number }) => void,
     ) => () => void;
   };
   theme: {
