@@ -155,22 +155,22 @@ export default function PlatformView({
   }, [syncWebviewSize, active, loadEnabled]);
 
   useEffect(() => {
-    if (!guestReady || !loadEnabled) return;
-    const webview = webviewRef.current;
-    if (!webview?.setZoomFactor) return;
-    safeWebviewCall(webview, (wv) => {
-      if (wv.getZoomFactor?.() === zoomFactor) return;
+    if (!loadEnabled) return;
+    safeWebviewCall(webviewRef.current, (wv) => {
       wv.setZoomFactor?.(zoomFactor);
     });
-  }, [guestReady, loadEnabled, zoomFactor]);
+  }, [guestReady, loadEnabled, zoomFactor, active]);
 
   useEffect(() => {
     if (!active || !loadEnabled) return;
     requestAnimationFrame(() => {
       syncWebviewSize();
+      safeWebviewCall(webviewRef.current, (wv) => {
+        wv.setZoomFactor?.(zoomFactor);
+      });
       webviewRef.current?.focus();
     });
-  }, [active, loadEnabled, syncWebviewSize]);
+  }, [active, loadEnabled, syncWebviewSize, zoomFactor]);
 
   return (
     <div

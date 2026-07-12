@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { MAIN_PLATFORMS, UTILITY_PLATFORMS } from "../../../shared/constants";
 import lawFavicon from "../assets/favicons/law.svg";
 import docsFavicon from "../assets/favicons/docs.svg";
@@ -17,7 +17,7 @@ interface NavItem {
   kind: "platform" | "terminal";
 }
 
-const DRAG_THRESHOLD_PX = 6;
+const DRAG_THRESHOLD_PX = 4;
 
 const Icons = {
   book: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></svg>,
@@ -117,22 +117,7 @@ function reorderItems(items: NavItem[], fromIndex: number, toIndex: number): Nav
   return next;
 }
 
-function indexFromPointer(
-  clientX: number,
-  clientY: number,
-  groupId: string,
-): number | null {
-  const el = document.elementFromPoint(clientX, clientY);
-  const target = el?.closest(`[data-sidebar-group="${groupId}"]`);
-  if (!target) return null;
-  const value = target.getAttribute("data-sidebar-nav-index");
-  if (value == null) return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function useReorderableNav(
-  groupId: string,
+function useSavedNavItems(
   defaultItems: NavItem[],
   storageKey: string,
   legacyKey?: string,
@@ -140,10 +125,6 @@ function useReorderableNav(
   const [items, setItems] = useState<NavItem[]>(() =>
     loadSavedOrder(storageKey, defaultItems, legacyKey),
   );
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
-  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-  const dragIndexRef = useRef<number | null>(null);
-  const suppressClickRef = useRef(false);
 
   const saveOrder = useCallback(
     (newItems: NavItem[]) => {
@@ -163,110 +144,102 @@ function useReorderableNav(
         saveOrder(newItems);
         return newItems;
       });
-      suppressClickRef.current = true;
     },
     [saveOrder],
   );
+
+  return { items, commitReorder };
+}
+
+interface ReorderableNavGroupProps {
+  items: NavItem[];
+  activePlatform: string;
+  terminalOpen: boolean;
+  onSelect: (id: string) => void;
+  onTerminalToggle: () => void;
+  onReorder: (fromIndex: number, toIndex: number) => void;
+}
+
+function ReorderableNavGroup({
+  items,
+  activePlatform,
+  terminalOpen,
+  onSelect,
+  onTerminalToggle,
+  onReorder,
+}: ReorderableNavGroupProps) {
+  const [dragFromIndex, setDragFromIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const dragFromRef = useRef<number | null>(null);
+  const dragOverRef = useRef<number | null>(null);
+  const draggingRef = useRef(false);
+  const suppressClickRef = useRef(false);
+
+  const endDrag = useCallback(() => {
+    draggingRef.current = false;
+    dragFromRef.current = null;
+    dragOverRef.current = null;
+    setDragFromIndex(null);
+    setDragOverIndex(null);
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+  }, []);
 
   const handlePointerDown = useCallback(
     (index: number, event: React.PointerEvent<HTMLDivElement>) => {
       if (event.button !== 0) return;
 
-      const target = event.currentTarget;
       const startX = event.clientX;
       const startY = event.clientY;
-      let dragging = false;
 
       const handleMove = (ev: PointerEvent) => {
-        if (!dragging) {
-          const dx = Math.abs(ev.clientX - startX);
-          const dy = Math.abs(ev.clientY - startY);
-          if (dx < DRAG_THRESHOLD_PX && dy < DRAG_THRESHOLD_PX) return;
-          dragging = true;
-          dragIndexRef.current = index;
-          setDragIndex(index);
-          target.setPointerCapture(ev.pointerId);
+        const dx = Math.abs(ev.clientX - startX);
+        const dy = Math.abs(ev.clientY - startY);
+        if (!draggingRef.current && dx < DRAG_THRESHOLD_PX && dy < DRAG_THRESHOLD_PX) {
+          return;
         }
 
-        const overIndex = indexFromPointer(ev.clientX, ev.clientY, groupId);
-        if (overIndex !== null) {
-          setDragOverIndex(overIndex);
+        if (!draggingRef.current) {
+          draggingRef.current = true;
+          dragFromRef.current = index;
+          setDragFromIndex(index);
+          document.body.style.cursor = "grabbing";
+          document.body.style.userSelect = "none";
         }
       };
 
-      const handleUp = (ev: PointerEvent) => {
+      const handleUp = () => {
         window.removeEventListener("pointermove", handleMove);
         window.removeEventListener("pointerup", handleUp);
         window.removeEventListener("pointercancel", handleUp);
 
-        if (dragging) {
-          const fromIndex = dragIndexRef.current;
-          const toIndex = indexFromPointer(ev.clientX, ev.clientY, groupId);
-          if (fromIndex !== null && toIndex !== null) {
-            commitReorder(fromIndex, toIndex);
+        if (draggingRef.current) {
+          const fromIndex = dragFromRef.current;
+          const toIndex = dragOverRef.current;
+          if (fromIndex !== null && toIndex !== null && fromIndex !== toIndex) {
+            onReorder(fromIndex, toIndex);
+            suppressClickRef.current = true;
           }
         }
 
-        dragIndexRef.current = null;
-        setDragIndex(null);
-        setDragOverIndex(null);
-
-        try {
-          if (target.hasPointerCapture(ev.pointerId)) {
-            target.releasePointerCapture(ev.pointerId);
-          }
-        } catch {
-          // Pointer may already be released.
-        }
+        endDrag();
       };
 
       window.addEventListener("pointermove", handleMove);
       window.addEventListener("pointerup", handleUp);
       window.addEventListener("pointercancel", handleUp);
     },
-    [commitReorder, groupId],
+    [endDrag, onReorder],
   );
 
-  const shouldSuppressClick = useCallback(() => {
-    if (!suppressClickRef.current) return false;
-    suppressClickRef.current = false;
-    return true;
+  const handlePointerEnter = useCallback((index: number) => {
+    if (!draggingRef.current) return;
+    dragOverRef.current = index;
+    setDragOverIndex(index);
   }, []);
 
-  return {
-    items,
-    dragIndex,
-    dragOverIndex,
-    handlePointerDown,
-    shouldSuppressClick,
-  };
-}
+  useEffect(() => endDrag, [endDrag]);
 
-interface NavButtonGroupProps {
-  groupId: string;
-  items: NavItem[];
-  activePlatform: string;
-  terminalOpen: boolean;
-  onSelect: (id: string) => void;
-  onTerminalToggle: () => void;
-  dragIndex: number | null;
-  dragOverIndex: number | null;
-  handlePointerDown: (index: number, event: React.PointerEvent<HTMLDivElement>) => void;
-  shouldSuppressClick: () => boolean;
-}
-
-function NavButtonGroup({
-  groupId,
-  items,
-  activePlatform,
-  terminalOpen,
-  onSelect,
-  onTerminalToggle,
-  dragIndex,
-  dragOverIndex,
-  handlePointerDown,
-  shouldSuppressClick,
-}: NavButtonGroupProps) {
   return (
     <>
       {items.map((item, index) => {
@@ -280,11 +253,13 @@ function NavButtonGroup({
             key={item.id}
             role="button"
             tabIndex={0}
-            data-sidebar-group={groupId}
-            data-sidebar-nav-index={index}
             onPointerDown={(e) => handlePointerDown(index, e)}
+            onPointerEnter={() => handlePointerEnter(index)}
             onClick={() => {
-              if (shouldSuppressClick()) return;
+              if (suppressClickRef.current) {
+                suppressClickRef.current = false;
+                return;
+              }
               if (item.kind === "terminal") {
                 onTerminalToggle();
               } else {
@@ -301,11 +276,11 @@ function NavButtonGroup({
                 }
               }
             }}
-            className={`sidebar-nav-btn group relative z-10 flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg transition-all duration-200 ${
+            className={`sidebar-nav-btn group relative z-[60] flex h-10 w-10 cursor-pointer touch-none items-center justify-center rounded-lg transition-all duration-200 ${
               isActive
                 ? "bg-jexxxus-pink/15 text-jexxxus-pink"
                 : "hover:bg-white/5"
-            } ${dragOverIndex === index && dragIndex !== index ? "border border-jexxxus-pink/40" : ""} ${dragIndex === index ? "opacity-40" : ""}`}
+            } ${dragOverIndex === index && dragFromIndex !== index ? "border border-jexxxus-pink/40" : ""} ${dragFromIndex === index ? "opacity-40" : ""}`}
             style={{
               color: isActive ? undefined : "var(--text-faint)",
             }}
@@ -337,9 +312,8 @@ export default function Sidebar({
   onTerminalToggle,
   terminalOpen,
 }: SidebarProps) {
-  const mainNav = useReorderableNav("main", DEFAULT_MAIN_ITEMS, MAIN_ORDER_KEY);
-  const bottomNav = useReorderableNav(
-    "bottom",
+  const mainNav = useSavedNavItems(DEFAULT_MAIN_ITEMS, MAIN_ORDER_KEY);
+  const bottomNav = useSavedNavItems(
     DEFAULT_BOTTOM_ITEMS,
     BOTTOM_ORDER_KEY,
     LEGACY_UTILITY_ORDER_KEY,
@@ -356,32 +330,24 @@ export default function Sidebar({
       <div className="crt-overlay-local" />
       <div className="grain-overlay-local" />
 
-      <NavButtonGroup
-        groupId="main"
+      <ReorderableNavGroup
         items={mainNav.items}
         activePlatform={activePlatform}
         terminalOpen={terminalOpen}
         onSelect={onSelect}
         onTerminalToggle={onTerminalToggle}
-        dragIndex={mainNav.dragIndex}
-        dragOverIndex={mainNav.dragOverIndex}
-        handlePointerDown={mainNav.handlePointerDown}
-        shouldSuppressClick={mainNav.shouldSuppressClick}
+        onReorder={mainNav.commitReorder}
       />
 
       <div className="flex-1" />
 
-      <NavButtonGroup
-        groupId="bottom"
+      <ReorderableNavGroup
         items={bottomNav.items}
         activePlatform={activePlatform}
         terminalOpen={terminalOpen}
         onSelect={onSelect}
         onTerminalToggle={onTerminalToggle}
-        dragIndex={bottomNav.dragIndex}
-        dragOverIndex={bottomNav.dragOverIndex}
-        handlePointerDown={bottomNav.handlePointerDown}
-        shouldSuppressClick={bottomNav.shouldSuppressClick}
+        onReorder={bottomNav.commitReorder}
       />
     </div>
   );

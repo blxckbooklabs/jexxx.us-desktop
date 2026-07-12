@@ -43,7 +43,6 @@ export function createMainWindow(): BrowserWindow {
     },
   });
 
-  // Zoom shortcuts: Cmd+, Cmd-., Cmd+0 for accessibility
   mainWindow.webContents.on("before-input-event", (_event, input) => {
     if (input.type !== "keyDown") return;
 
@@ -51,8 +50,6 @@ export function createMainWindow(): BrowserWindow {
     if (isTerminalInputActive() && !mainWindow.webContents.isFocused()) {
       mainWindow.webContents.focus();
     }
-
-    // Per-platform zoom is handled in the renderer on the active <webview>.
   });
 
   mainWindow.on("ready-to-show", () => {

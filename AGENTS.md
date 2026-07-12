@@ -117,7 +117,7 @@ External links open in the default browser (not in-app).
 
 **Layout (do not regress):** Platform host uses `flex-1 basis-0 min-h-0` flex chain (proven `0288ecc` pattern). All platforms stay mounted; inactive views use `visibility:hidden` (not `display:none`) so guest viewports keep sizing. Every `<webview>` gets explicit pixel `width`/`height` from `ResizeObserver` plus `dom-ready`/`did-attach` hooks; guest pages receive injected `html,body { height:100% }` CSS.
 
-**Per-platform zoom:** Cmd+=, Cmd+-, and Cmd+0 adjust zoom on the **active sidebar platform only** (not the shell). Zoom factors persist per `platformId` in `localStorage` (`jexxxus-platform-zoom`). `PlatformView` applies `setZoomFactor()` on load and tab switch. Main-process `before-input-event` no longer zooms the shell `webContents`.
+**Per-platform zoom:** Cmd+=, Cmd+-, Cmd+0, Cmd+, and Cmd+. adjust zoom on the **active sidebar platform only** (not the shell). Shortcuts are captured in the main process (`platform-zoom.ts` via `web-contents-created`) and forwarded over IPC so they work when a `<webview>` guest has focus. Zoom factors persist per `platformId` in `localStorage` (`jexxxus-platform-zoom`) and are re-applied to every mounted webview on tab switch. `PlatformView` calls `setZoomFactor()` on activate and when the stored factor changes.
 
 ### CLI Terminal
 

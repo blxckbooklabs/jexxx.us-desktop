@@ -48,6 +48,11 @@ interface JexxxusApi {
       section: "main" | "utility";
     }[];
   };
+  platformZoom: {
+    onShortcut: (
+      callback: (action: "in" | "out" | "reset") => void,
+    ) => () => void;
+  };
   theme: {
     get: () => Promise<"light" | "dark" | "system">;
     set: (theme: "light" | "dark" | "system") => Promise<{ success: boolean }>;

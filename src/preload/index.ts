@@ -71,6 +71,18 @@ const api = {
       })),
   },
 
+  // Per-platform zoom shortcuts (routed from main when webview has focus)
+  platformZoom: {
+    onShortcut: (callback: (action: "in" | "out" | "reset") => void) => {
+      const handler = (_e: unknown, action: "in" | "out" | "reset") =>
+        callback(action);
+      ipcRenderer.on("platform-zoom:shortcut", handler);
+      return () => {
+        ipcRenderer.removeListener("platform-zoom:shortcut", handler);
+      };
+    },
+  },
+
   // Theme sync — monitors jexxxus-theme cookie from webviews
   theme: {
     get: () => ipcRenderer.invoke("theme:get"),

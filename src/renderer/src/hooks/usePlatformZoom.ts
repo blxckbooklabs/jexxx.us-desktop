@@ -37,13 +37,17 @@ export function usePlatformZoom() {
     return next;
   }, []);
 
-  const adjustZoom = useCallback(
-    (platformId: string, delta: number) => {
-      const current = getPlatformZoom(platformZoom, platformId);
-      return setZoomForPlatform(platformId, current + delta);
-    },
-    [platformZoom, setZoomForPlatform],
-  );
+  const adjustZoom = useCallback((platformId: string, delta: number) => {
+    let next = ZOOM_DEFAULT;
+    setPlatformZoom((prev) => {
+      const current = getPlatformZoom(prev, platformId);
+      next = clampZoom(current + delta);
+      const updated = { ...prev, [platformId]: next };
+      savePlatformZoom(updated);
+      return updated;
+    });
+    return next;
+  }, []);
 
   const resetZoom = useCallback(
     (platformId: string) => setZoomForPlatform(platformId, ZOOM_DEFAULT),

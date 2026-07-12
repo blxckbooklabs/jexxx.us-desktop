@@ -4,10 +4,13 @@ import { initUpdater } from "./updater.js";
 import { registerIpcHandlers } from "./ipc/index.js";
 import { clearTerminalWindow, setTerminalWindow } from "./terminal.js";
 import { initThemeMonitoring } from "./theme.js";
+import { initPlatformZoomShortcuts, setShellWebContents } from "./platform-zoom.js";
 
 app.whenReady().then(() => {
   registerIpcHandlers();
+  initPlatformZoomShortcuts();
   const bindMainWindow = (win: BrowserWindow) => {
+    setShellWebContents(win.webContents);
     setTerminalWindow(win);
     initUpdater(win);
     initThemeMonitoring(win);
