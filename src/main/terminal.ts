@@ -54,8 +54,8 @@ ipcMain.handle("terminal:spawn", async () => {
   try {
     ptyProcess = ptySpawn(cmd, args, {
       name: "xterm-256color",
-      cols: 80,
-      rows: 24,
+      cols: 120,
+      rows: 40,
       cwd: process.env.HOME,
       env: { ...process.env, FORCE_COLOR: "1", TERM: "xterm-256color" } as Record<string, string>,
     });

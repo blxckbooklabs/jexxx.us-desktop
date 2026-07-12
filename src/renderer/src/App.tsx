@@ -178,6 +178,19 @@ export default function App() {
 
   const platforms = window.jexxxus.platforms.list();
 
+  // Track auth to trigger webview reload
+  const prevAuthenticated = useRef(authenticated);
+  useEffect(() => {
+    if (!prevAuthenticated.current && authenticated) {
+      // Auth just succeeded — reload all webviews to pick up cookies
+      setTimeout(() => {
+        const webviews = document.querySelectorAll("webview");
+        webviews.forEach((wv) => (wv as any).reload && (wv as any).reload());
+      }, 100);
+    }
+    prevAuthenticated.current = authenticated;
+  }, [authenticated]);
+
   return (
     <div className="flex h-screen" style={{ background: "var(--bg-primary)", color: "var(--text-primary)" }}>
       <Sidebar
