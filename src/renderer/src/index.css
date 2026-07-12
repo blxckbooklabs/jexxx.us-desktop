@@ -92,6 +92,13 @@ body {
   -webkit-app-region: no-drag;
 }
 
+/* Sidebar — opt out of frame drag so HTML5 reorder works in Electron */
+.sidebar-panel,
+.sidebar-nav-btn {
+  -webkit-app-region: no-drag;
+  user-select: none;
+}
+
 /* ===== Syncopate font (kingdom standard for chrome) ===== */
 .font-extended {
   font-family: "Syncopate", "Arial Narrow", sans-serif;

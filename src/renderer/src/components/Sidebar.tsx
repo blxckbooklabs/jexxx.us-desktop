@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useRef, useCallback } from "react";
 import lawFavicon from "../assets/favicons/law.svg";
 import docsFavicon from "../assets/favicons/docs.svg";
 
@@ -13,7 +13,10 @@ interface NavItem {
   id: string;
   label: string;
   icon: React.ReactNode;
+  kind: "platform" | "terminal";
 }
+
+const DRAG_THRESHOLD_PX = 6;
 
 const Icons = {
   book: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></svg>,
@@ -26,144 +29,284 @@ const Icons = {
 };
 
 const FaviconIcon = ({ src, alt }: { src: string; alt: string }) => (
-  <img src={src} alt={alt} width={20} height={20} className="pointer-events-none" draggable={false} />
+  <img
+    src={src}
+    alt={alt}
+    width={20}
+    height={20}
+    className="pointer-events-none select-none"
+    draggable={false}
+  />
 );
 
 const DEFAULT_MAIN_ITEMS: NavItem[] = [
-  { id: "blxckbook", label: "BLXCKBOOK", icon: Icons.book },
-  { id: "nxt", label: "NXT.spread", icon: Icons.spreadsheet },
-  { id: "blxckchat", label: "BLXCKCHAT", icon: Icons.chat },
-  { id: "tv", label: "JEXXXUS | TV", icon: Icons.tv },
-  { id: "veil", label: "VEIL", icon: Icons.feather },
-  { id: "music", label: "JEXXXUS | Music", icon: Icons.music },
+  { id: "blxckbook", label: "BLXCKBOOK", icon: Icons.book, kind: "platform" },
+  { id: "nxt", label: "NXT.spread", icon: Icons.spreadsheet, kind: "platform" },
+  { id: "blxckchat", label: "BLXCKCHAT", icon: Icons.chat, kind: "platform" },
+  { id: "tv", label: "JEXXXUS | TV", icon: Icons.tv, kind: "platform" },
+  { id: "veil", label: "VEIL", icon: Icons.feather, kind: "platform" },
+  { id: "music", label: "JEXXXUS | Music", icon: Icons.music, kind: "platform" },
 ];
 
-const DEFAULT_UTILITY_ITEMS: NavItem[] = [
-  { id: "law", label: "JEXXXUS | Law", icon: <FaviconIcon src={lawFavicon} alt="JEXXXUS | Law" /> },
-  { id: "docs", label: "JEXXXUS | Docs", icon: <FaviconIcon src={docsFavicon} alt="JEXXXUS | Docs" /> },
+/** Bottom dock default (top → bottom): Law, Docs, CLI */
+const DEFAULT_BOTTOM_ITEMS: NavItem[] = [
+  { id: "law", label: "JEXXXUS | Law", icon: <FaviconIcon src={lawFavicon} alt="JEXXXUS | Law" />, kind: "platform" },
+  { id: "docs", label: "JEXXXUS | Docs", icon: <FaviconIcon src={docsFavicon} alt="JEXXXUS | Docs" />, kind: "platform" },
+  { id: "terminal", label: "JEXXXUS CLI Terminal", icon: Icons.terminal, kind: "terminal" },
 ];
 
 const MAIN_ORDER_KEY = "jexxxus-desktop-sidebar-order";
-const UTILITY_ORDER_KEY = "jexxxus-desktop-sidebar-utility-order";
+const BOTTOM_ORDER_KEY = "jexxxus-desktop-sidebar-bottom-order";
+const LEGACY_UTILITY_ORDER_KEY = "jexxxus-desktop-sidebar-utility-order";
 
-function useReorderableNav(defaultItems: NavItem[], storageKey: string) {
-  const [items, setItems] = useState<NavItem[]>(defaultItems);
+function loadSavedOrder(
+  storageKey: string,
+  defaultItems: NavItem[],
+  legacyKey?: string,
+): NavItem[] {
+  try {
+    let raw = localStorage.getItem(storageKey);
+    if (!raw && legacyKey) {
+      const legacy = localStorage.getItem(legacyKey);
+      if (legacy) {
+        const legacyIds: string[] = JSON.parse(legacy);
+        raw = JSON.stringify([...legacyIds, "terminal"]);
+        localStorage.setItem(storageKey, raw);
+        localStorage.removeItem(legacyKey);
+      }
+    }
+    if (!raw) return defaultItems;
+
+    const savedIds: string[] = JSON.parse(raw);
+    const reordered = savedIds
+      .map((id) => defaultItems.find((item) => item.id === id))
+      .filter((item): item is NavItem => item !== undefined);
+    const missing = defaultItems.filter((item) => !savedIds.includes(item.id));
+    if (reordered.length === 0) return defaultItems;
+    return [...reordered, ...missing];
+  } catch {
+    return defaultItems;
+  }
+}
+
+function reorderItems(items: NavItem[], fromIndex: number, toIndex: number): NavItem[] {
+  if (fromIndex === toIndex) return items;
+  const next = [...items];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
+function indexFromPointer(
+  clientX: number,
+  clientY: number,
+  groupId: string,
+): number | null {
+  const el = document.elementFromPoint(clientX, clientY);
+  const target = el?.closest(`[data-sidebar-group="${groupId}"]`);
+  if (!target) return null;
+  const value = target.getAttribute("data-sidebar-nav-index");
+  if (value == null) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function useReorderableNav(
+  groupId: string,
+  defaultItems: NavItem[],
+  storageKey: string,
+  legacyKey?: string,
+) {
+  const [items, setItems] = useState<NavItem[]>(() =>
+    loadSavedOrder(storageKey, defaultItems, legacyKey),
+  );
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const dragIndexRef = useRef<number | null>(null);
+  const suppressClickRef = useRef(false);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const savedIds: string[] = JSON.parse(saved);
-        const reordered = savedIds
-          .map((id) => defaultItems.find((item) => item.id === id))
-          .filter((item): item is NavItem => item !== undefined);
-        const missing = defaultItems.filter(
-          (item) => !savedIds.includes(item.id),
-        );
-        if (reordered.length > 0) setItems([...reordered, ...missing]);
-      }
-    } catch {
-      // Use default order
-    }
-  }, [storageKey]);
+  const saveOrder = useCallback(
+    (newItems: NavItem[]) => {
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify(newItems.map((item) => item.id)),
+      );
+    },
+    [storageKey],
+  );
 
-  const saveOrder = (newItems: NavItem[]) => {
-    localStorage.setItem(
-      storageKey,
-      JSON.stringify(newItems.map((item) => item.id)),
-    );
-  };
+  const commitReorder = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      if (fromIndex === toIndex) return;
+      setItems((prev) => {
+        const newItems = reorderItems(prev, fromIndex, toIndex);
+        saveOrder(newItems);
+        return newItems;
+      });
+      suppressClickRef.current = true;
+    },
+    [saveOrder],
+  );
 
-  const handleDrop = (index: number) => {
-    if (dragIndex === null || dragIndex === index) {
-      setDragIndex(null);
-      setDragOverIndex(null);
-      return;
-    }
-    const newItems = [...items];
-    const [moved] = newItems.splice(dragIndex, 1);
-    newItems.splice(index, 0, moved);
-    setItems(newItems);
-    saveOrder(newItems);
-    setDragIndex(null);
-    setDragOverIndex(null);
-  };
+  const handlePointerDown = useCallback(
+    (index: number, event: React.PointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+
+      const target = event.currentTarget;
+      const startX = event.clientX;
+      const startY = event.clientY;
+      let dragging = false;
+
+      const handleMove = (ev: PointerEvent) => {
+        if (!dragging) {
+          const dx = Math.abs(ev.clientX - startX);
+          const dy = Math.abs(ev.clientY - startY);
+          if (dx < DRAG_THRESHOLD_PX && dy < DRAG_THRESHOLD_PX) return;
+          dragging = true;
+          dragIndexRef.current = index;
+          setDragIndex(index);
+          target.setPointerCapture(ev.pointerId);
+        }
+
+        const overIndex = indexFromPointer(ev.clientX, ev.clientY, groupId);
+        if (overIndex !== null) {
+          setDragOverIndex(overIndex);
+        }
+      };
+
+      const handleUp = (ev: PointerEvent) => {
+        window.removeEventListener("pointermove", handleMove);
+        window.removeEventListener("pointerup", handleUp);
+        window.removeEventListener("pointercancel", handleUp);
+
+        if (dragging) {
+          const fromIndex = dragIndexRef.current;
+          const toIndex = indexFromPointer(ev.clientX, ev.clientY, groupId);
+          if (fromIndex !== null && toIndex !== null) {
+            commitReorder(fromIndex, toIndex);
+          }
+        }
+
+        dragIndexRef.current = null;
+        setDragIndex(null);
+        setDragOverIndex(null);
+
+        try {
+          if (target.hasPointerCapture(ev.pointerId)) {
+            target.releasePointerCapture(ev.pointerId);
+          }
+        } catch {
+          // Pointer may already be released.
+        }
+      };
+
+      window.addEventListener("pointermove", handleMove);
+      window.addEventListener("pointerup", handleUp);
+      window.addEventListener("pointercancel", handleUp);
+    },
+    [commitReorder, groupId],
+  );
+
+  const shouldSuppressClick = useCallback(() => {
+    if (!suppressClickRef.current) return false;
+    suppressClickRef.current = false;
+    return true;
+  }, []);
 
   return {
     items,
     dragIndex,
     dragOverIndex,
-    setDragIndex,
-    setDragOverIndex,
-    handleDrop,
+    handlePointerDown,
+    shouldSuppressClick,
   };
 }
 
 interface NavButtonGroupProps {
+  groupId: string;
   items: NavItem[];
   activePlatform: string;
+  terminalOpen: boolean;
   onSelect: (id: string) => void;
+  onTerminalToggle: () => void;
   dragIndex: number | null;
   dragOverIndex: number | null;
-  setDragIndex: (index: number | null) => void;
-  setDragOverIndex: (index: number | null) => void;
-  handleDrop: (index: number) => void;
+  handlePointerDown: (index: number, event: React.PointerEvent<HTMLDivElement>) => void;
+  shouldSuppressClick: () => boolean;
 }
 
 function NavButtonGroup({
+  groupId,
   items,
   activePlatform,
+  terminalOpen,
   onSelect,
+  onTerminalToggle,
   dragIndex,
   dragOverIndex,
-  setDragIndex,
-  setDragOverIndex,
-  handleDrop,
+  handlePointerDown,
+  shouldSuppressClick,
 }: NavButtonGroupProps) {
   return (
     <>
-      {items.map((item, index) => (
-        <button
-          key={item.id}
-          draggable
-          onDragStart={() => setDragIndex(index)}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragOverIndex(index);
-          }}
-          onDrop={() => handleDrop(index)}
-          onDragEnd={() => {
-            setDragIndex(null);
-            setDragOverIndex(null);
-          }}
-          onClick={() => onSelect(item.id)}
-          className={`group relative z-10 flex h-10 w-10 items-center justify-center rounded-lg transition-all duration-200 ${
-            activePlatform === item.id
-              ? "bg-jexxxus-pink/15 text-jexxxus-pink"
-              : "hover:bg-white/5"
-          } ${dragOverIndex === index && dragIndex !== index ? "border border-jexxxus-pink/40" : ""} ${dragIndex === index ? "opacity-40" : ""}`}
-          style={{
-            color: activePlatform === item.id ? undefined : "var(--text-faint)",
-          }}
-          title={item.label}
-        >
-          {item.icon}
-          {activePlatform === item.id && (
-            <span className="absolute left-0 top-1/2 h-6 w-0.5 -translate-y-1/2 rounded-full bg-jexxxus-pink" />
-          )}
-          <span
-            className="pointer-events-none absolute left-12 z-50 whitespace-nowrap rounded-md px-2 py-1 text-xs opacity-0 shadow-lg transition-opacity group-hover:opacity-100"
-            style={{
-              background: "var(--bg-surface)",
-              color: "var(--text-primary)",
+      {items.map((item, index) => {
+        const isActive =
+          item.kind === "terminal"
+            ? terminalOpen
+            : activePlatform === item.id;
+
+        return (
+          <div
+            key={item.id}
+            role="button"
+            tabIndex={0}
+            data-sidebar-group={groupId}
+            data-sidebar-nav-index={index}
+            onPointerDown={(e) => handlePointerDown(index, e)}
+            onClick={() => {
+              if (shouldSuppressClick()) return;
+              if (item.kind === "terminal") {
+                onTerminalToggle();
+              } else {
+                onSelect(item.id);
+              }
             }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                if (item.kind === "terminal") {
+                  onTerminalToggle();
+                } else {
+                  onSelect(item.id);
+                }
+              }
+            }}
+            className={`sidebar-nav-btn group relative z-10 flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg transition-all duration-200 ${
+              isActive
+                ? "bg-jexxxus-pink/15 text-jexxxus-pink"
+                : "hover:bg-white/5"
+            } ${dragOverIndex === index && dragIndex !== index ? "border border-jexxxus-pink/40" : ""} ${dragIndex === index ? "opacity-40" : ""}`}
+            style={{
+              color: isActive ? undefined : "var(--text-faint)",
+            }}
+            title={`${item.label} — drag to reorder`}
           >
-            {item.label}
-          </span>
-        </button>
-      ))}
+            {item.icon}
+            {isActive && (
+              <span className="absolute left-0 top-1/2 h-6 w-0.5 -translate-y-1/2 rounded-full bg-jexxxus-pink" />
+            )}
+            <span
+              className="pointer-events-none absolute left-12 z-50 whitespace-nowrap rounded-md px-2 py-1 text-xs opacity-0 shadow-lg transition-opacity group-hover:opacity-100"
+              style={{
+                background: "var(--bg-surface)",
+                color: "var(--text-primary)",
+              }}
+            >
+              {item.label}
+            </span>
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -174,15 +317,17 @@ export default function Sidebar({
   onTerminalToggle,
   terminalOpen,
 }: SidebarProps) {
-  const mainNav = useReorderableNav(DEFAULT_MAIN_ITEMS, MAIN_ORDER_KEY);
-  const utilityNav = useReorderableNav(
-    DEFAULT_UTILITY_ITEMS,
-    UTILITY_ORDER_KEY,
+  const mainNav = useReorderableNav("main", DEFAULT_MAIN_ITEMS, MAIN_ORDER_KEY);
+  const bottomNav = useReorderableNav(
+    "bottom",
+    DEFAULT_BOTTOM_ITEMS,
+    BOTTOM_ORDER_KEY,
+    LEGACY_UTILITY_ORDER_KEY,
   );
 
   return (
     <div
-      className="relative flex w-16 flex-col items-center gap-1 border-r pt-10 pb-4"
+      className="sidebar-panel relative flex w-16 flex-col items-center gap-1 border-r pt-10 pb-4"
       style={{
         background: "var(--bg-inset)",
         borderColor: "var(--border-color)",
@@ -192,41 +337,32 @@ export default function Sidebar({
       <div className="grain-overlay-local" />
 
       <NavButtonGroup
-        activePlatform={activePlatform}
-        onSelect={onSelect}
+        groupId="main"
         items={mainNav.items}
+        activePlatform={activePlatform}
+        terminalOpen={terminalOpen}
+        onSelect={onSelect}
+        onTerminalToggle={onTerminalToggle}
         dragIndex={mainNav.dragIndex}
         dragOverIndex={mainNav.dragOverIndex}
-        setDragIndex={mainNav.setDragIndex}
-        setDragOverIndex={mainNav.setDragOverIndex}
-        handleDrop={mainNav.handleDrop}
+        handlePointerDown={mainNav.handlePointerDown}
+        shouldSuppressClick={mainNav.shouldSuppressClick}
       />
 
       <div className="flex-1" />
 
       <NavButtonGroup
+        groupId="bottom"
+        items={bottomNav.items}
         activePlatform={activePlatform}
+        terminalOpen={terminalOpen}
         onSelect={onSelect}
-        items={utilityNav.items}
-        dragIndex={utilityNav.dragIndex}
-        dragOverIndex={utilityNav.dragOverIndex}
-        setDragIndex={utilityNav.setDragIndex}
-        setDragOverIndex={utilityNav.setDragOverIndex}
-        handleDrop={utilityNav.handleDrop}
+        onTerminalToggle={onTerminalToggle}
+        dragIndex={bottomNav.dragIndex}
+        dragOverIndex={bottomNav.dragOverIndex}
+        handlePointerDown={bottomNav.handlePointerDown}
+        shouldSuppressClick={bottomNav.shouldSuppressClick}
       />
-
-      <button
-        onClick={onTerminalToggle}
-        className={`relative z-10 flex h-10 w-10 items-center justify-center rounded-lg transition-all duration-200 ${
-          terminalOpen
-            ? "bg-jexxxus-pink/15 text-jexxxus-pink"
-            : "hover:bg-white/5"
-        }`}
-        style={{ color: terminalOpen ? undefined : "var(--text-faint)" }}
-        title="JEXXXUS CLI Terminal"
-      >
-        {Icons.terminal}
-      </button>
     </div>
   );
 }

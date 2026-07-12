@@ -99,14 +99,16 @@ Each platform loads in an Electron `<webview>` tag:
 - JEXXXUS | Music → `https://music.jexxx.us`
 - VEIL → `https://veil.jexxx.us`
 
-**Utility sidebar (bottom, above CLI terminal):**
+**Bottom sidebar (Law, Docs, CLI — all reorderable):**
 
 - JEXXXUS | Law → `https://law.jexxx.us` (favicon from `law.jexxx.us`)
 - JEXXXUS | Docs → `https://docs.jexxx.us` (favicon from `docs.jexxx.us`)
+- JEXXXUS CLI terminal icon (same panel toggle as before)
 
-Utility icons use bundled repo favicons and reorder independently via
-`jexxxus-desktop-sidebar-utility-order` (main platforms use
-`jexxxus-desktop-sidebar-order`).
+Default bottom order (top → bottom): Law, Docs, CLI. Drag any icon ~6px to
+reorder within its pane; order persists in `jexxxus-desktop-sidebar-bottom-order`
+(main platforms use `jexxxus-desktop-sidebar-order`). Pointer-based reorder
+(Electron HTML5 drag is unreliable).
 
 External links open in the default browser (not in-app).
 
