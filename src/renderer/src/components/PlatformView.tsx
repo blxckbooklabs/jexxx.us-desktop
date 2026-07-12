@@ -6,6 +6,7 @@ interface PlatformViewProps {
   platformId: string;
   terminalOpen: boolean;
   zoomFactor: number;
+  loadEnabled: boolean;
 }
 
 type WebviewElement = HTMLElement & {
@@ -41,6 +42,7 @@ export default function PlatformView({
   platformId,
   terminalOpen,
   zoomFactor,
+  loadEnabled,
 }: PlatformViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -138,8 +140,13 @@ export default function PlatformView({
   }, [hasLoaded, url, syncWebviewSize, terminalOpen, applyGuestViewportFix]);
 
   useEffect(() => {
+    if (!loadEnabled) return;
+    requestAnimationFrame(syncWebviewSize);
+  }, [loadEnabled, syncWebviewSize]);
+
+  useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
+    if (!container || !loadEnabled) return;
 
     syncWebviewSize();
     const observer = new ResizeObserver(() => {
@@ -147,7 +154,7 @@ export default function PlatformView({
     });
     observer.observe(container);
     return () => observer.disconnect();
-  }, [syncWebviewSize, active]);
+  }, [syncWebviewSize, active, loadEnabled]);
 
   useEffect(() => {
     if (terminalOpen) {
@@ -215,7 +222,8 @@ export default function PlatformView({
         ref={(node) => {
           webviewRef.current = node as WebviewElement | null;
         }}
-        src={url}
+        src={loadEnabled ? url : "about:blank"}
+        partition="persist:default"
         tabIndex={-1}
         allowpopups={"true" as any}
         webpreferences={

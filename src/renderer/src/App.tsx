@@ -58,6 +58,7 @@ export default function App() {
     usePlatformZoom();
   const [authenticated, setAuthenticated] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
+  const [webviewsReady, setWebviewsReady] = useState(false);
   const [theme, setTheme] = useState<Theme>("system");
   const resizingRef = useRef(false);
   const dockDraggingRef = useRef(false);
@@ -129,6 +130,27 @@ export default function App() {
     });
   }, []);
 
+  useEffect(() => {
+    if (!authenticated) {
+      setWebviewsReady(false);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      requestAnimationFrame(() => {
+        if (!cancelled) {
+          setWebviewsReady(true);
+        }
+      });
+    }, 150);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [authenticated]);
+
   const clampTerminalSize = useCallback((value: number) => {
     return Math.max(TERMINAL_SIZE_MIN, Math.min(TERMINAL_SIZE_MAX, value));
   }, []);
@@ -194,11 +216,11 @@ export default function App() {
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [syncContentBounds, terminalOpen, terminalDock, terminalSize]);
+  }, [syncContentBounds, terminalOpen, terminalDock, terminalSize, authenticated]);
 
   useEffect(() => {
     const area = platformAreaRef.current;
-    if (!area) return;
+    if (!area || !authenticated) return;
 
     const syncAllWebviews = () => {
       const { width, height } = area.getBoundingClientRect();
@@ -223,7 +245,7 @@ export default function App() {
     });
     observer.observe(area);
     return () => observer.disconnect();
-  }, [activePlatform, terminalOpen, terminalDock, terminalSize]);
+  }, [activePlatform, terminalOpen, terminalDock, terminalSize, authenticated]);
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
@@ -376,16 +398,34 @@ export default function App() {
     zoomStep,
   ]);
 
-  const prevAuthenticated = useRef(authenticated);
   useEffect(() => {
-    if (!prevAuthenticated.current && authenticated) {
-      setTimeout(() => {
-        const webviews = document.querySelectorAll("webview");
-        webviews.forEach((wv) => (wv as any).reload && (wv as any).reload());
-      }, 500);
-    }
-    prevAuthenticated.current = authenticated;
-  }, [authenticated]);
+    if (!authenticated || !webviewsReady) return;
+
+    requestAnimationFrame(() => {
+      syncContentBounds();
+      const area = platformAreaRef.current;
+      if (!area) return;
+
+      const { width, height } = area.getBoundingClientRect();
+      const w = Math.floor(width);
+      const h = Math.floor(height);
+      if (w <= 0 || h <= 0) return;
+
+      area.querySelectorAll("webview").forEach((node) => {
+        const webview = node as HTMLElement & {
+          style: CSSStyleDeclaration;
+          reload?: () => void;
+        };
+        webview.style.position = "absolute";
+        webview.style.top = "0";
+        webview.style.left = "0";
+        webview.style.width = `${w}px`;
+        webview.style.height = `${h}px`;
+        webview.style.display = "flex";
+        webview.reload?.();
+      });
+    });
+  }, [authenticated, webviewsReady, syncContentBounds]);
 
   if (authChecking) {
     return (
@@ -436,6 +476,19 @@ export default function App() {
         className="relative min-h-0 min-w-0 flex-1 basis-0 overflow-hidden"
         style={{ order: slotOrders.platform }}
       >
+        {!webviewsReady && (
+          <div
+            className="absolute inset-0 z-20 flex items-center justify-center"
+            style={{ background: "var(--bg-primary)" }}
+          >
+            <div className="flex flex-col items-center gap-3">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-jexxxus-pink/30 border-t-jexxxus-pink" />
+              <div className="text-xs" style={{ color: "var(--text-faint)" }}>
+                Preparing platforms…
+              </div>
+            </div>
+          </div>
+        )}
         {platforms.map((p) => (
           <PlatformView
             key={p.id}
@@ -444,6 +497,7 @@ export default function App() {
             platformId={p.id}
             terminalOpen={terminalOpen}
             zoomFactor={getZoom(p.id)}
+            loadEnabled={webviewsReady}
           />
         ))}
       </div>

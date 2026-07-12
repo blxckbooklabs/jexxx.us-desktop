@@ -1,6 +1,11 @@
 import { contextBridge, ipcRenderer } from "electron";
 
 const api = {
+  shell: {
+    openExternal: (url: string) =>
+      ipcRenderer.invoke("shell:open-external", url),
+  },
+
   // Auto-updater
   updater: {
     getStatus: () => ipcRenderer.invoke("updater:get-status"),

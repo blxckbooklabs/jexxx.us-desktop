@@ -82,7 +82,8 @@ src/
 3. Click → POST `/api/auth/cli/device/start` to secure.jexxx.us → get userCode
 4. Opens `secure.jexxx.us/auth/cli?code=XXX` in default browser
 5. App polls `/api/auth/cli/poll` every 2s → receives Clerk JWT on approval
-6. JWT cached → webviews load with user context
+6. JWT cached → Clerk cookies injected into `session.defaultSession` (`__session` + `__clerk_db_jwt` on all platform origins) → webviews load with user context
+7. Auth browser step uses `shell.openExternal` (not renderer `window.open`); shell mounts only after `consumed` poll + staged webview load (`partition="persist:default"`)
 
 ### Platform Webviews
 

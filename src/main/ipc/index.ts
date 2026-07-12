@@ -3,6 +3,7 @@
 import "../updater.js";
 import "../auth.js";
 import "../terminal.js";
+import "../shell.js";
 
 export function registerIpcHandlers(): void {
   // All handlers are registered at module load time above.

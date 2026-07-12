@@ -40,10 +40,25 @@ async function sha256Base64Url(input: string): Promise<string> {
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+/** Platform origins that must receive Clerk session cookies in the shared session. */
+const CLERK_COOKIE_URLS = [
+  "https://blxckbook.jexxx.us",
+  "https://blxckchat.jexxx.us",
+  "https://dxsh.blxckbook.jexxx.us",
+  "https://nxt.jexxx.us",
+  "https://dxsh.nxt.jexxx.us",
+  "https://secure.jexxx.us",
+  "https://tv.jexxx.us",
+  "https://veil.jexxx.us",
+  "https://music.jexxx.us",
+] as const;
+
+/** Production Clerk reads __session; dev/sync flows also use __clerk_db_jwt. */
+const CLERK_SESSION_COOKIE_NAMES = ["__session", "__clerk_db_jwt"] as const;
+
 /**
  * Inject Clerk session cookies into the default session so all webviews
- * are automatically authenticated on .jexxx.us domains. Clerk uses the
- * __clerk_db_jwt cookie (on .jexxx.us) for cross-subdomain sessions.
+ * (partition persist:default) are authenticated on .jexxx.us domains.
  */
 async function injectClerkCookies(accessToken: string, expiresAt?: string): Promise<void> {
   const ses = session.defaultSession;
@@ -51,29 +66,21 @@ async function injectClerkCookies(accessToken: string, expiresAt?: string): Prom
     ? Math.floor(new Date(expiresAt).getTime() / 1000)
     : Math.floor((Date.now() + 365 * 24 * 60 * 60 * 1000) / 1000);
 
-  const subdomains = [
-    "https://blxckbook.jexxx.us",
-    "https://dxsh.blxckbook.jexxx.us",
-    "https://nxt.jexxx.us",
-    "https://dxsh.nxt.jexxx.us",
-    "https://secure.jexxx.us",
-    "https://tv.jexxx.us",
-    "https://veil.jexxx.us",
-    "https://music.jexxx.us",
-  ];
-
   try {
-    for (const url of subdomains) {
-      await ses.cookies.set({
-        url,
-        name: "__clerk_db_jwt",
-        value: accessToken,
-        domain: ".jexxx.us",
-        path: "/",
-        secure: true,
-        httpOnly: false,
-        expirationDate,
-      });
+    for (const url of CLERK_COOKIE_URLS) {
+      for (const name of CLERK_SESSION_COOKIE_NAMES) {
+        await ses.cookies.set({
+          url,
+          name,
+          value: accessToken,
+          domain: ".jexxx.us",
+          path: "/",
+          secure: true,
+          httpOnly: false,
+          sameSite: "lax",
+          expirationDate,
+        });
+      }
     }
   } catch (err) {
     console.error("[auth] Failed to inject Clerk cookies:", err);
@@ -117,19 +124,18 @@ export async function pollDeviceAuth(userCode: string): Promise<{
     if (!res.ok) throw new Error(`Device auth poll failed: ${res.status}`);
     const result = (await res.json()) as DevicePollResponse;
 
-    if (result.status === "authorized" || result.status === "consumed") {
-      if (result.accessToken) {
-        cachedSession = {
-          token: result.accessToken,
-          refreshToken: result.refreshToken,
-          expiresAt: result.expiresAt,
-          email: result.email ?? "",
-          userId: result.userId ?? "",
-          fullName: result.fullName,
-        };
-        await injectClerkCookies(result.accessToken, result.expiresAt);
-        activeFlow = null;
-      }
+    // Poll endpoint always returns "consumed" (with tokens) once browser consent completes.
+    if (result.status === "consumed" && result.accessToken) {
+      cachedSession = {
+        token: result.accessToken,
+        refreshToken: result.refreshToken,
+        expiresAt: result.expiresAt,
+        email: result.email ?? "",
+        userId: result.userId ?? "",
+        fullName: result.fullName,
+      };
+      await injectClerkCookies(result.accessToken, result.expiresAt);
+      activeFlow = null;
     } else if (result.status === "expired" || result.status === "denied") {
       activeFlow = null;
     }

@@ -1,4 +1,7 @@
 interface JexxxusApi {
+  shell: {
+    openExternal: (url: string) => Promise<{ success: boolean; error?: string }>;
+  };
   updater: {
     getStatus: () => Promise<{
       status: string;

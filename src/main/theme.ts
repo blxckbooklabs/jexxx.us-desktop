@@ -29,11 +29,22 @@ async function readThemeCookie(): Promise<"light" | "dark" | "system" | null> {
   return null;
 }
 
+function sendThemeToRenderer(theme: "light" | "dark" | "system"): void {
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return;
+  try {
+    if (win.webContents.isDestroyed()) return;
+    win.webContents.send("theme:change", theme);
+  } catch {
+    /* window gone */
+  }
+}
+
 /** Apply theme to the native app and notify renderer */
 function applyTheme(theme: "light" | "dark" | "system"): void {
   if (theme === currentTheme) return;
   currentTheme = theme;
-  mainWindow?.webContents.send("theme:change", theme);
+  sendThemeToRenderer(theme);
 }
 
 /** Initialize theme monitoring — call after window is created */
@@ -46,7 +57,7 @@ export async function initThemeMonitoring(win: BrowserWindow): Promise<void> {
     currentTheme = initial;
     // Send initial theme after a short delay so renderer is ready
     setTimeout(() => {
-      mainWindow?.webContents.send("theme:change", initial);
+      sendThemeToRenderer(initial);
     }, 100);
   }
 
@@ -73,7 +84,7 @@ export async function initThemeMonitoring(win: BrowserWindow): Promise<void> {
 /** Set the theme from the native app UI (e.g., if we add a native toggle) */
 export async function setTheme(theme: "light" | "dark" | "system"): Promise<void> {
   currentTheme = theme;
-  mainWindow?.webContents.send("theme:change", theme);
+  sendThemeToRenderer(theme);
 
   // Write the cookie so webviews pick it up
   try {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 
 interface LoginScreenProps {
   onAuthenticated: () => void;
@@ -9,8 +9,24 @@ export default function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   const [error, setError] = useState("");
   const [userCode, setUserCode] = useState("");
   const [polling, setPolling] = useState(false);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearPollTimers = () => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearPollTimers(), []);
 
   const handleLogin = async () => {
+    clearPollTimers();
     setLoading(true);
     setError("");
 
@@ -29,13 +45,12 @@ export default function LoginScreen({ onAuthenticated }: LoginScreenProps) {
 
       setUserCode(startResult.userCode);
       setPolling(true);
+      setLoading(false);
 
-      window.open(
-        `https://secure.jexxx.us/auth/cli?code=${startResult.userCode}`,
-        "_blank",
-      );
+      const authUrl = `https://secure.jexxx.us/auth/cli?code=${startResult.userCode}`;
+      await window.jexxxus.shell.openExternal(authUrl);
 
-      const pollInterval = setInterval(async () => {
+      pollIntervalRef.current = setInterval(async () => {
         const pollResult = (await window.jexxxus.auth.devicePoll(
           startResult.userCode!,
         )) as {
@@ -45,12 +60,22 @@ export default function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           error?: string;
         };
 
-        if (pollResult.status === "authorized" || pollResult.status === "consumed") {
-          clearInterval(pollInterval);
+        if (!pollResult.success) {
+          clearPollTimers();
+          setPolling(false);
+          setError(pollResult.error ?? "Authentication failed");
+          return;
+        }
+
+        if (pollResult.status === "consumed" && pollResult.token) {
+          clearPollTimers();
           setPolling(false);
           onAuthenticated();
-        } else if (pollResult.status === "expired" || pollResult.status === "denied") {
-          clearInterval(pollInterval);
+        } else if (
+          pollResult.status === "expired" ||
+          pollResult.status === "denied"
+        ) {
+          clearPollTimers();
           setPolling(false);
           setError(
             pollResult.status === "expired"
@@ -60,25 +85,25 @@ export default function LoginScreen({ onAuthenticated }: LoginScreenProps) {
         }
       }, 2000);
 
-      setTimeout(() => {
-        clearInterval(pollInterval);
+      timeoutRef.current = setTimeout(() => {
+        clearPollTimers();
         setPolling(false);
         setError("Authentication timed out. Try again.");
       }, 5 * 60 * 1000);
     } catch (err) {
+      clearPollTimers();
       setError(String(err));
       setLoading(false);
+      setPolling(false);
     }
   };
 
   return (
     <div className="flex h-screen flex-col items-center justify-center px-6 relative" style={{ background: "var(--bg-primary)" }}>
-      {/* Background glow */}
       <div className="pointer-events-none absolute top-1/4 left-1/4 h-96 w-96 rounded-full bg-jexxxus-pink/10 blur-[120px]" />
       <div className="pointer-events-none absolute bottom-1/4 right-1/4 h-80 w-80 rounded-full bg-purple-600/10 blur-[100px]" />
 
       <div className="relative z-10 flex flex-col items-center gap-8">
-        {/* JEXXXUS wordmark — Syncopate font, kingdom standard */}
         <div className="flex flex-col items-center gap-3">
           <h1 className="font-extended text-3xl md:text-4xl" style={{ color: "var(--text-primary)" }}>
             <span>JEXXXUS</span>{" "}
@@ -89,10 +114,8 @@ export default function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           </p>
         </div>
 
-        {/* VHS rainbow strip */}
         <div className="vhs-rainbow-strip h-0.5 w-32 rounded-full opacity-60" />
 
-        {/* Auth state */}
         {!polling && !error && (
           <button
             onClick={handleLogin}
