@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import { MAIN_PLATFORMS, UTILITY_PLATFORMS } from "../../../shared/constants";
 import lawFavicon from "../assets/favicons/law.svg";
 import docsFavicon from "../assets/favicons/docs.svg";
+import SidebarReorderGuide from "./SidebarReorderGuide";
 
 interface SidebarProps {
   activePlatform: string;
@@ -170,10 +171,12 @@ function ReorderableNavGroup({
 }: ReorderableNavGroupProps) {
   const [dragFromIndex, setDragFromIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [itemRects, setItemRects] = useState<DOMRect[]>([]);
   const dragFromRef = useRef<number | null>(null);
   const dragOverRef = useRef<number | null>(null);
   const draggingRef = useRef(false);
   const suppressClickRef = useRef(false);
+  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
 
   const endDrag = useCallback(() => {
     draggingRef.current = false;
@@ -184,6 +187,15 @@ function ReorderableNavGroup({
     document.body.style.cursor = "";
     document.body.style.userSelect = "";
   }, []);
+
+  const syncItemRects = useCallback(() => {
+    setItemRects(
+      items.map((_, index) => {
+        const node = itemRefs.current[index];
+        return node?.getBoundingClientRect() ?? new DOMRect(0, 0, 0, 0);
+      }),
+    );
+  }, [items]);
 
   const handlePointerDown = useCallback(
     (index: number, event: React.PointerEvent<HTMLDivElement>) => {
@@ -203,6 +215,7 @@ function ReorderableNavGroup({
           draggingRef.current = true;
           dragFromRef.current = index;
           setDragFromIndex(index);
+          requestAnimationFrame(syncItemRects);
           document.body.style.cursor = "grabbing";
           document.body.style.userSelect = "none";
         }
@@ -229,7 +242,7 @@ function ReorderableNavGroup({
       window.addEventListener("pointerup", handleUp);
       window.addEventListener("pointercancel", handleUp);
     },
-    [endDrag, onReorder],
+    [endDrag, onReorder, syncItemRects],
   );
 
   const handlePointerEnter = useCallback((index: number) => {
@@ -238,10 +251,38 @@ function ReorderableNavGroup({
     setDragOverIndex(index);
   }, []);
 
+  useEffect(() => {
+    itemRefs.current = itemRefs.current.slice(0, items.length);
+  }, [items.length]);
+
   useEffect(() => endDrag, [endDrag]);
+
+  useEffect(() => {
+    if (dragFromIndex === null) return;
+
+    syncItemRects();
+    const handleMove = () => syncItemRects();
+    window.addEventListener("scroll", handleMove, true);
+    window.addEventListener("resize", handleMove);
+    return () => {
+      window.removeEventListener("scroll", handleMove, true);
+      window.removeEventListener("resize", handleMove);
+    };
+  }, [dragFromIndex, dragOverIndex, syncItemRects]);
+
+  const isDragging =
+    dragFromIndex !== null &&
+    dragOverIndex !== null &&
+    dragFromIndex !== dragOverIndex;
 
   return (
     <>
+      <SidebarReorderGuide
+        itemRects={itemRects}
+        dragFromIndex={dragFromIndex}
+        dragOverIndex={dragOverIndex}
+        visible={isDragging}
+      />
       {items.map((item, index) => {
         const isActive =
           item.kind === "terminal"
@@ -251,6 +292,9 @@ function ReorderableNavGroup({
         return (
           <div
             key={item.id}
+            ref={(node) => {
+              itemRefs.current[index] = node;
+            }}
             role="button"
             tabIndex={0}
             onPointerDown={(e) => handlePointerDown(index, e)}
@@ -280,7 +324,7 @@ function ReorderableNavGroup({
               isActive
                 ? "bg-jexxxus-pink/15 text-jexxxus-pink"
                 : "hover:bg-white/5"
-            } ${dragOverIndex === index && dragFromIndex !== index ? "border border-jexxxus-pink/40" : ""} ${dragFromIndex === index ? "opacity-40" : ""}`}
+            } ${dragFromIndex === index ? "opacity-40" : ""}`}
             style={{
               color: isActive ? undefined : "var(--text-faint)",
             }}

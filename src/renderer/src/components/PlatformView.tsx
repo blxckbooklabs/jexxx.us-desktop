@@ -45,6 +45,7 @@ export default function PlatformView({
   const [error, setError] = useState<string | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [guestReady, setGuestReady] = useState(false);
+  const hasLoadedRef = useRef(false);
 
   const syncWebviewSize = useCallback(() => {
     const container = containerRef.current;
@@ -75,6 +76,7 @@ export default function PlatformView({
   useEffect(() => {
     setGuestReady(false);
     setHasLoaded(false);
+    hasLoadedRef.current = false;
     setError(null);
     setLoading(loadEnabled);
   }, [loadEnabled, url]);
@@ -105,12 +107,17 @@ export default function PlatformView({
       setLoading(false);
       setError(null);
       setHasLoaded(true);
+      hasLoadedRef.current = true;
       applyGuestApis();
       applyThemeToWebview(webview, appTheme);
       registerGuest();
       safeWebviewCall(webview, (wv) => {
         wv.setZoomFactor?.(zoomFactor);
       });
+    };
+
+    const handleNavigate = () => {
+      registerGuest();
     };
 
     const handleFailLoad = (_e: unknown) => {
@@ -131,7 +138,7 @@ export default function PlatformView({
     };
 
     const handleDidStartLoading = () => {
-      if (!hasLoaded) setLoading(true);
+      if (!hasLoadedRef.current) setLoading(true);
     };
 
     const handleResize = () => {
@@ -145,6 +152,8 @@ export default function PlatformView({
     webview.addEventListener("dom-ready", handleDomReady);
     webview.addEventListener("did-attach", handleDidAttach);
     webview.addEventListener("did-finish-load", handleFinishLoad);
+    webview.addEventListener("did-navigate", handleNavigate);
+    webview.addEventListener("did-navigate-in-page", handleNavigate);
     webview.addEventListener("did-fail-load", handleFailLoad);
     webview.addEventListener("did-start-loading", handleDidStartLoading);
     webview.addEventListener("resize", handleResize);
@@ -154,12 +163,14 @@ export default function PlatformView({
       webview.removeEventListener("dom-ready", handleDomReady);
       webview.removeEventListener("did-attach", handleDidAttach);
       webview.removeEventListener("did-finish-load", handleFinishLoad);
+      webview.removeEventListener("did-navigate", handleNavigate);
+      webview.removeEventListener("did-navigate-in-page", handleNavigate);
       webview.removeEventListener("did-fail-load", handleFailLoad);
       webview.removeEventListener("did-start-loading", handleDidStartLoading);
       webview.removeEventListener("resize", handleResize);
       webview.removeEventListener("focus", handleWebviewFocus);
     };
-  }, [hasLoaded, url, loadEnabled, syncWebviewSize, applyGuestApis, appTheme, platformId, zoomFactor]);
+  }, [url, loadEnabled, syncWebviewSize, applyGuestApis, appTheme, platformId, zoomFactor]);
 
   useEffect(() => {
     if (!loadEnabled) return;

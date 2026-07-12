@@ -64,7 +64,8 @@ src/
 └── shared/         # Constants shared between main/preload/renderer
     ├── constants.ts
     ├── platform-zoom.ts    # Zoom limits + localStorage persistence
-    └── terminal-dock.ts    # Dock orders, flex layout, rainbow guide
+    ├── terminal-dock.ts    # Dock orders, flex layout, rainbow guide
+    └── sidebar-reorder.ts  # Sidebar drag insert-line geometry
 ```
 
 ### Auto-Update Policy
@@ -108,16 +109,18 @@ webviews always exist even when preload is stale in dev.
 - JEXXXUS | Docs → `https://docs.jexxx.us` (favicon from `docs.jexxx.us`)
 - JEXXXUS CLI terminal icon (same panel toggle as before)
 
-Default bottom order (top → bottom): Law, Docs, CLI. Drag any icon ~6px to
+Default bottom order (top → bottom): Law, Docs, CLI. Drag any icon ~4px to
 reorder within its pane; order persists in `jexxxus-desktop-sidebar-bottom-order`
 (main platforms use `jexxxus-desktop-sidebar-order`). Pointer-based reorder
-(Electron HTML5 drag is unreliable).
+(Electron HTML5 drag is unreliable). While dragging, a thin VHS rainbow insert
+line (`SidebarReorderGuide`, same strip as terminal dock preview) shows the
+drop position in both sidebar panes.
 
 External links open in the default browser (not in-app).
 
 **Layout (do not regress):** Platform host uses `flex-1 basis-0 min-h-0` flex chain (proven `0288ecc` pattern). All platforms stay mounted; inactive views use `visibility:hidden` (not `display:none`) so guest viewports keep sizing. Every `<webview>` gets explicit pixel `width`/`height` from `ResizeObserver` plus `dom-ready`/`did-attach` hooks; guest pages receive injected `html,body { height:100% }` CSS.
 
-**Per-platform zoom:** Cmd+=, Cmd+-, Cmd+0, Cmd+, and Cmd+. adjust zoom on the **active sidebar platform only** (not the shell). Main process (`platform-zoom.ts`) captures shortcuts on every `webContents` (including `<webview>` guests), applies `setZoomFactor()` directly on the guest, re-applies stored zoom on tab switch (`platform-zoom:set-active`), and notifies the renderer (`platform-zoom:updated`) to persist `localStorage` (`jexxxus-platform-zoom`). Each `PlatformView` registers its guest via `getWebContentsId()` on `dom-ready` / `did-attach`.
+**Per-platform zoom:** Cmd+=, Cmd+-, Cmd+0, Cmd+, and Cmd+. adjust zoom on the **active sidebar platform only** (not the shell). Main process (`platform-zoom.ts`) captures shortcuts on every `webContents` (including `<webview>` guests), applies `setZoomFactor()` directly on the guest, re-applies stored zoom on tab switch (`platform-zoom:set-active`), and notifies the renderer (`platform-zoom:updated`) to persist `localStorage` (`jexxxus-platform-zoom`). Guests register via renderer IPC (`dom-ready` / `did-attach` / navigation) **and** main-process `did-attach-webview` URL auto-mapping so main-sidebar webviews stay mapped after `about:blank` → platform URL transitions. Each platform remembers its own zoom when switching tabs.
 
 **Theme sync:** Native toggle writes `jexxxus-theme` to every origin in `PLATFORM_ORIGINS` (all `PLATFORMS` + secure + legacy hosts). Renderer injects the kingdom theme script into **every** mounted `<webview>` on toggle, load, and tab activate so Law, Docs, and main platforms stay unanimous.
 

@@ -1,4 +1,5 @@
 import { app, ipcMain, webContents, type WebContents } from "electron";
+import { PLATFORMS } from "../shared/constants.js";
 import {
   ZOOM_DEFAULT,
   ZOOM_STEP,
@@ -32,15 +33,56 @@ function setStoredZoom(platformId: string, zoom: number): number {
   return next;
 }
 
-function applyGuestZoom(platformId: string): void {
-  const guest = guestByPlatform.get(platformId);
-  if (!guest || guest.isDestroyed()) return;
-  const zoom = getStoredZoom(platformId);
+function platformIdFromGuestUrl(url: string): string | null {
+  if (!url || url === "about:blank") return null;
+
   try {
-    guest.setZoomFactor(zoom);
+    const guestUrl = new URL(url);
+    for (const platform of PLATFORMS) {
+      const platformUrl = new URL(platform.url);
+      if (guestUrl.origin === platformUrl.origin) {
+        return platform.id;
+      }
+      if (url.startsWith(platform.url)) {
+        return platform.id;
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+function registerGuest(platformId: string, guest: WebContents): void {
+  if (!platformId || guest.isDestroyed()) return;
+  guestByPlatform.set(platformId, guest);
+  applyGuestZoom(platformId);
+}
+
+function tryRegisterGuestFromUrl(guest: WebContents): void {
+  if (guest.isDestroyed()) return;
+  const platformId = platformIdFromGuestUrl(guest.getURL());
+  if (platformId) {
+    registerGuest(platformId, guest);
+  }
+}
+
+const lifecycleAttached = new WeakSet<WebContents>();
+
+function applyZoomToContents(contents: WebContents, zoom: number): void {
+  if (contents.isDestroyed()) return;
+  try {
+    contents.setZoomFactor(zoom);
   } catch {
     /* guest not ready */
   }
+}
+
+function applyGuestZoom(platformId: string): void {
+  const guest = guestByPlatform.get(platformId);
+  if (!guest || guest.isDestroyed()) return;
+  applyZoomToContents(guest, getStoredZoom(platformId));
 }
 
 function applyAllGuestZooms(): void {
@@ -49,7 +91,10 @@ function applyAllGuestZooms(): void {
   }
 }
 
-function adjustActiveZoom(action: "in" | "out" | "reset"): void {
+function adjustActiveZoom(
+  action: "in" | "out" | "reset",
+  source?: WebContents,
+): void {
   const platformId = activePlatformId;
   const current = getStoredZoom(platformId);
   let next = current;
@@ -60,8 +105,56 @@ function adjustActiveZoom(action: "in" | "out" | "reset"): void {
   } else {
     next = setStoredZoom(platformId, ZOOM_DEFAULT);
   }
+
+  let registered = guestByPlatform.get(platformId);
+  if (
+    source &&
+    !source.isDestroyed() &&
+    (!registered || registered.isDestroyed())
+  ) {
+    const fromUrl = platformIdFromGuestUrl(source.getURL());
+    if (fromUrl === platformId) {
+      registerGuest(platformId, source);
+      registered = source;
+    }
+  }
+
   applyGuestZoom(platformId);
+
+  if (source && !source.isDestroyed() && registered === source) {
+    applyZoomToContents(source, next);
+  }
+
   notifyZoomUpdated(platformId, next);
+}
+
+function attachGuestLifecycle(guest: WebContents): void {
+  if (guest.isDestroyed() || lifecycleAttached.has(guest)) return;
+  lifecycleAttached.add(guest);
+
+  const handleGuestNavigation = () => {
+    tryRegisterGuestFromUrl(guest);
+  };
+
+  guest.on("did-finish-load", handleGuestNavigation);
+  guest.on("did-navigate", handleGuestNavigation);
+  guest.on("did-navigate-in-page", handleGuestNavigation);
+  guest.once("destroyed", () => {
+    for (const [platformId, registered] of guestByPlatform) {
+      if (registered === guest) {
+        guestByPlatform.delete(platformId);
+      }
+    }
+  });
+
+  tryRegisterGuestFromUrl(guest);
+}
+
+/** Auto-map `<webview>` guests by URL so zoom survives src changes and races. */
+export function attachWebviewGuestAutoRegister(shell: WebContents): void {
+  shell.on("did-attach-webview", (_event, guest) => {
+    attachGuestLifecycle(guest);
+  });
 }
 
 function registerPlatformZoomIpc(): void {
@@ -70,8 +163,8 @@ function registerPlatformZoomIpc(): void {
     (_event, payload: { platformId: string; webContentsId: number }) => {
       const guest = webContents.fromId(payload.webContentsId);
       if (!guest || guest.isDestroyed()) return;
-      guestByPlatform.set(payload.platformId, guest);
-      applyGuestZoom(payload.platformId);
+      registerGuest(payload.platformId, guest);
+      attachGuestLifecycle(guest);
     },
   );
 
@@ -107,7 +200,7 @@ function registerPlatformZoomShortcutCapture(): void {
       if (!action) return;
 
       event.preventDefault();
-      adjustActiveZoom(action);
+      adjustActiveZoom(action, contents);
     });
   });
 }
