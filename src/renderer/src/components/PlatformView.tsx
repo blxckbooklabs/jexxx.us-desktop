@@ -23,8 +23,9 @@ export default function PlatformView({ url, active, platformId }: PlatformViewPr
     };
 
     const handleFailLoad = (_e: unknown) => {
-      const event = _e as { isMainFrame?: boolean; errorDescription?: string };
+      const event = _e as { isMainFrame?: boolean; errorDescription?: string; errorCode?: number };
       if (event?.isMainFrame) {
+        console.error(`[PlatformView] Failed to load ${url}:`, event.errorCode, event.errorDescription);
         setLoading(false);
         setError(event.errorDescription ?? "Failed to load");
       }
