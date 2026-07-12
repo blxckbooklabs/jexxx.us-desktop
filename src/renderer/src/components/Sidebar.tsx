@@ -70,7 +70,7 @@ const DEFAULT_BOTTOM_ITEMS: NavItem[] = [
   ...UTILITY_PLATFORMS.map(platformToNavItem),
   {
     id: "terminal",
-    label: "JEXXXUS CLI Terminal",
+    label: "JEXXXUS | CLI",
     icon: Icons.terminal,
     kind: "terminal",
   },

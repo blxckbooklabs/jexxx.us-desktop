@@ -52,9 +52,7 @@ interface JexxxusApi {
     registerGuest: (platformId: string, webContentsId: number) => void;
     setActive: (platformId: string) => void;
     syncMap: (map: Record<string, number>) => void;
-    onUpdated: (
-      callback: (data: { platformId: string; zoom: number }) => void,
-    ) => () => void;
+    onShortcut: (callback: (action: "in" | "out" | "reset") => void) => () => void;
   };
   theme: {
     get: () => Promise<"light" | "dark" | "system">;

@@ -9,6 +9,7 @@ import TerminalDockGuide from "./components/TerminalDockGuide";
 import LoginScreen from "./components/LoginScreen";
 import { usePlatformZoom } from "./hooks/usePlatformZoom";
 import {
+  applyZoomToPlatform,
   applyZoomToPlatforms,
   getPlatformWebview,
 } from "./lib/apply-platform-zoom";
@@ -60,7 +61,8 @@ export default function App() {
   const [contentBounds, setContentBounds] = useState<ContentBounds | null>(
     null,
   );
-  const { getZoom, platformZoom } = usePlatformZoom();
+  const { getZoom, adjustZoom, resetZoom, zoomStep, platformZoom } =
+    usePlatformZoom();
   const [authenticated, setAuthenticated] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [webviewsReady, setWebviewsReady] = useState(false);
@@ -77,6 +79,23 @@ export default function App() {
   const dockPreviewRafRef = useRef<number | null>(null);
   const platformAreaRef = useRef<HTMLDivElement>(null);
   const contentAreaRef = useRef<HTMLDivElement>(null);
+
+  const handleZoomAction = useCallback(
+    (action: "in" | "out" | "reset") => {
+      const platformId = activePlatform;
+      let zoom = getZoom(platformId);
+      if (action === "in") {
+        zoom = adjustZoom(platformId, zoomStep);
+      } else if (action === "out") {
+        zoom = adjustZoom(platformId, -zoomStep);
+      } else {
+        zoom = resetZoom(platformId);
+      }
+      applyZoomToPlatform(platformId, zoom);
+    },
+    [activePlatform, adjustZoom, resetZoom, getZoom, zoomStep],
+  );
+
   useEffect(() => {
     localStorage.setItem(TERMINAL_DOCK_KEY, terminalDock);
   }, [terminalDock]);
@@ -226,12 +245,19 @@ export default function App() {
     if (!authenticated || !webviewsReady) return;
     window.jexxxus?.platformZoom?.syncMap?.(platformZoom);
     applyZoomToPlatforms(RENDERER_PLATFORMS, getZoom);
-  }, [authenticated, webviewsReady, platformZoom, getZoom]);
+  }, [authenticated, webviewsReady, platformZoom, getZoom, activePlatform]);
 
   useEffect(() => {
     if (!authenticated) return;
     window.jexxxus?.platformZoom?.setActive?.(activePlatform);
   }, [authenticated, activePlatform]);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    const onShortcut = window.jexxxus?.platformZoom?.onShortcut;
+    if (!onShortcut) return;
+    return onShortcut(handleZoomAction);
+  }, [authenticated, handleZoomAction]);
 
   useEffect(() => {
     const el = contentAreaRef.current;

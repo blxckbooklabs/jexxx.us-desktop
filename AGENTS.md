@@ -107,7 +107,7 @@ webviews always exist even when preload is stale in dev.
 
 - JEXXXUS | Law → `https://law.jexxx.us` (favicon from `law.jexxx.us`)
 - JEXXXUS | Docs → `https://docs.jexxx.us` (favicon from `docs.jexxx.us`)
-- JEXXXUS CLI terminal icon (same panel toggle as before)
+- JEXXXUS | CLI terminal icon (hover label `JEXXXUS | CLI`; same panel toggle as before)
 
 Default bottom order (top → bottom): Law, Docs, CLI. Drag any icon ~4px to
 reorder within its pane; order persists in `jexxxus-desktop-sidebar-bottom-order`
@@ -120,7 +120,7 @@ External links open in the default browser (not in-app).
 
 **Layout (do not regress):** Platform host uses `flex-1 basis-0 min-h-0` flex chain (proven `0288ecc` pattern). All platforms stay mounted; inactive views use `visibility:hidden` (not `display:none`) so guest viewports keep sizing. Every `<webview>` gets explicit pixel `width`/`height` from `ResizeObserver` plus `dom-ready`/`did-attach` hooks; guest pages receive injected `html,body { height:100% }` CSS.
 
-**Per-platform zoom:** Cmd+=, Cmd+-, Cmd+0, Cmd+, and Cmd+. adjust zoom on the **active sidebar platform only** (not the shell). Main process (`platform-zoom.ts`) captures shortcuts on every `webContents` (including `<webview>` guests), applies `setZoomFactor()` directly on the guest, re-applies stored zoom on tab switch (`platform-zoom:set-active`), and notifies the renderer (`platform-zoom:updated`) to persist `localStorage` (`jexxxus-platform-zoom`). Guests register via renderer IPC (`dom-ready` / `did-attach` / navigation) **and** main-process `did-attach-webview` URL auto-mapping so main-sidebar webviews stay mapped after `about:blank` → platform URL transitions. Each platform remembers its own zoom when switching tabs.
+**Per-platform zoom:** Cmd+=, Cmd+-, Cmd+0, Cmd+, and Cmd+. adjust zoom on the **active sidebar platform only** (not the shell). Main process (`platform-zoom.ts`) captures shortcuts on every `webContents` (including `<webview>` guests) and forwards `platform-zoom:shortcut` to the renderer; the renderer updates `localStorage` (`jexxxus-platform-zoom`) and applies `setZoomFactor()` on the `<webview>` tag directly (reliable for all platforms, including post-auth redirects to `blxckbook.jexxx.us` / `nxt.jexxx.us`). Stored zoom is re-applied on every tab switch (`activePlatform` in the apply effect). Guest registration in main is a backup for `set-active` / `sync-map`.
 
 **Theme sync:** Native toggle writes `jexxxus-theme` to every origin in `PLATFORM_ORIGINS` (all `PLATFORMS` + secure + legacy hosts). Renderer injects the kingdom theme script into **every** mounted `<webview>` on toggle, load, and tab activate so Law, Docs, and main platforms stay unanimous.
 

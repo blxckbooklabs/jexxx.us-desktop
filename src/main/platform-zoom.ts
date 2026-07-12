@@ -1,26 +1,25 @@
 import { app, ipcMain, webContents, type WebContents } from "electron";
-import { PLATFORMS } from "../shared/constants.js";
 import {
   ZOOM_DEFAULT,
-  ZOOM_STEP,
   clampZoom,
   type PlatformZoomMap,
+  platformIdFromGuestUrl,
 } from "../shared/platform-zoom.js";
 import { matchZoomShortcut } from "../shared/platform-zoom-shortcuts.js";
 import { isTerminalInputActive } from "./terminal.js";
 
 let shellWebContents: WebContents | null = null;
-let activePlatformId = "blxckbook";
 const guestByPlatform = new Map<string, WebContents>();
 const zoomByPlatform = new Map<string, number>();
+const lifecycleAttached = new WeakSet<WebContents>();
 
 export function setShellWebContents(contents: WebContents | null): void {
   shellWebContents = contents;
 }
 
-function notifyZoomUpdated(platformId: string, zoom: number): void {
+function sendZoomShortcut(action: "in" | "out" | "reset"): void {
   if (!shellWebContents || shellWebContents.isDestroyed()) return;
-  shellWebContents.send("platform-zoom:updated", { platformId, zoom });
+  shellWebContents.send("platform-zoom:shortcut", action);
 }
 
 function getStoredZoom(platformId: string): number {
@@ -33,31 +32,19 @@ function setStoredZoom(platformId: string, zoom: number): number {
   return next;
 }
 
-function platformIdFromGuestUrl(url: string): string | null {
-  if (!url || url === "about:blank") return null;
-
+function applyZoomToContents(contents: WebContents, zoom: number): void {
+  if (contents.isDestroyed()) return;
   try {
-    const guestUrl = new URL(url);
-    for (const platform of PLATFORMS) {
-      const platformUrl = new URL(platform.url);
-      if (guestUrl.origin === platformUrl.origin) {
-        return platform.id;
-      }
-      if (url.startsWith(platform.url)) {
-        return platform.id;
-      }
-    }
+    contents.setZoomFactor(zoom);
   } catch {
-    return null;
+    /* guest not ready */
   }
-
-  return null;
 }
 
 function registerGuest(platformId: string, guest: WebContents): void {
   if (!platformId || guest.isDestroyed()) return;
   guestByPlatform.set(platformId, guest);
-  applyGuestZoom(platformId);
+  applyZoomToContents(guest, getStoredZoom(platformId));
 }
 
 function tryRegisterGuestFromUrl(guest: WebContents): void {
@@ -65,17 +52,6 @@ function tryRegisterGuestFromUrl(guest: WebContents): void {
   const platformId = platformIdFromGuestUrl(guest.getURL());
   if (platformId) {
     registerGuest(platformId, guest);
-  }
-}
-
-const lifecycleAttached = new WeakSet<WebContents>();
-
-function applyZoomToContents(contents: WebContents, zoom: number): void {
-  if (contents.isDestroyed()) return;
-  try {
-    contents.setZoomFactor(zoom);
-  } catch {
-    /* guest not ready */
   }
 }
 
@@ -89,43 +65,6 @@ function applyAllGuestZooms(): void {
   for (const platformId of guestByPlatform.keys()) {
     applyGuestZoom(platformId);
   }
-}
-
-function adjustActiveZoom(
-  action: "in" | "out" | "reset",
-  source?: WebContents,
-): void {
-  const platformId = activePlatformId;
-  const current = getStoredZoom(platformId);
-  let next = current;
-  if (action === "in") {
-    next = setStoredZoom(platformId, current + ZOOM_STEP);
-  } else if (action === "out") {
-    next = setStoredZoom(platformId, current - ZOOM_STEP);
-  } else {
-    next = setStoredZoom(platformId, ZOOM_DEFAULT);
-  }
-
-  let registered = guestByPlatform.get(platformId);
-  if (
-    source &&
-    !source.isDestroyed() &&
-    (!registered || registered.isDestroyed())
-  ) {
-    const fromUrl = platformIdFromGuestUrl(source.getURL());
-    if (fromUrl === platformId) {
-      registerGuest(platformId, source);
-      registered = source;
-    }
-  }
-
-  applyGuestZoom(platformId);
-
-  if (source && !source.isDestroyed() && registered === source) {
-    applyZoomToContents(source, next);
-  }
-
-  notifyZoomUpdated(platformId, next);
 }
 
 function attachGuestLifecycle(guest: WebContents): void {
@@ -150,7 +89,7 @@ function attachGuestLifecycle(guest: WebContents): void {
   tryRegisterGuestFromUrl(guest);
 }
 
-/** Auto-map `<webview>` guests by URL so zoom survives src changes and races. */
+/** Auto-map `<webview>` guests by URL (incl. post-auth redirect origins). */
 export function attachWebviewGuestAutoRegister(shell: WebContents): void {
   shell.on("did-attach-webview", (_event, guest) => {
     attachGuestLifecycle(guest);
@@ -170,7 +109,6 @@ function registerPlatformZoomIpc(): void {
 
   ipcMain.on("platform-zoom:set-active", (_event, platformId: string) => {
     if (!platformId) return;
-    activePlatformId = platformId;
     applyGuestZoom(platformId);
   });
 
@@ -200,10 +138,14 @@ function registerPlatformZoomShortcutCapture(): void {
       if (!action) return;
 
       event.preventDefault();
-      adjustActiveZoom(action, contents);
+      sendZoomShortcut(action);
     });
   });
 }
 
-registerPlatformZoomIpc();
-registerPlatformZoomShortcutCapture();
+export function initPlatformZoom(): void {
+  registerPlatformZoomIpc();
+  registerPlatformZoomShortcutCapture();
+}
+
+initPlatformZoom();

@@ -18,6 +18,7 @@ export function applyWebviewZoom(
   if (!webview?.setZoomFactor) return;
   const next = clampZoom(zoom);
   safeWebviewCall(webview, (wv) => {
+    if (wv.getZoomFactor?.() === next) return;
     wv.setZoomFactor?.(next);
   });
 }
@@ -32,21 +33,6 @@ export function usePlatformZoom() {
 
   useEffect(() => {
     syncZoomMapToMain(platformZoom);
-  }, []);
-
-  useEffect(() => {
-    const platformZoomApi = window.jexxxus?.platformZoom;
-    if (!platformZoomApi?.onUpdated) return;
-
-    return platformZoomApi.onUpdated(({ platformId, zoom }) => {
-      setPlatformZoom((prev) => {
-        const next = clampZoom(zoom);
-        if (prev[platformId] === next) return prev;
-        const updated = { ...prev, [platformId]: next };
-        savePlatformZoom(updated);
-        return updated;
-      });
-    });
   }, []);
 
   const setZoomForPlatform = useCallback((platformId: string, zoom: number) => {
