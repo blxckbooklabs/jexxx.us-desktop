@@ -109,6 +109,7 @@ External links open in the default browser (not in-app).
 - Edge resize handle adjusts width (left/right) or height (top/bottom); size persists in `localStorage`
 - Spawns the `jexxxus` CLI binary via node-pty (node + script path)
 - Streams stdout/stderr to renderer via IPC (with ANSI sequences preserved for xterm.js)
+- All PTY → renderer IPC uses `sendToRenderer()` with `isDestroyed()` guards; PTY is killed on window `closed` or when send fails (prevents main-process crash)
 - Keystrokes use fire-and-forget `terminal:write` IPC (not invoke) so blessed TUI input stays responsive
 - `terminal:set-active` + `terminal:focus` IPC refocuses main `webContents`; `before-input-event` reclaims focus from webview guests when the CLI panel is active
 - Uses `@xterm/xterm` in the renderer for proper terminal emulation (ANSI escape code rendering)

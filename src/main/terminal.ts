@@ -7,8 +7,55 @@ import { existsSync } from "node:fs";
 let ptyProcess: ReturnType<typeof ptySpawn> | null = null;
 let mainWindow: BrowserWindow | null = null;
 let terminalInputActive = false;
+let pendingResize: { cols: number; rows: number } | null = null;
+let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+let lastAppliedResize: { cols: number; rows: number } | null = null;
+
+function sendToRenderer(channel: string, ...args: unknown[]): boolean {
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) {
+    return false;
+  }
+  try {
+    const { webContents } = win;
+    if (webContents.isDestroyed()) {
+      return false;
+    }
+    webContents.send(channel, ...args);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Kill PTY and clear resize state — safe to call multiple times */
+export function disposeTerminal(): void {
+  if (ptyProcess) {
+    try {
+      ptyProcess.kill();
+    } catch {
+      /* already dead */
+    }
+    ptyProcess = null;
+  }
+  terminalInputActive = false;
+  lastAppliedResize = null;
+  pendingResize = null;
+  if (resizeTimer) {
+    clearTimeout(resizeTimer);
+    resizeTimer = null;
+  }
+}
+
+export function clearTerminalWindow(): void {
+  disposeTerminal();
+  mainWindow = null;
+}
 
 export function setTerminalWindow(win: BrowserWindow): void {
+  if (mainWindow && mainWindow !== win) {
+    disposeTerminal();
+  }
   mainWindow = win;
 }
 
@@ -75,19 +122,10 @@ function findCliBinary(): { cmd: string; args: string[]; label: string } {
 }
 
 ipcMain.handle("terminal:spawn", async () => {
-  if (ptyProcess) {
-    ptyProcess.kill();
-    ptyProcess = null;
-  }
-  lastAppliedResize = null;
-  pendingResize = null;
-  if (resizeTimer) {
-    clearTimeout(resizeTimer);
-    resizeTimer = null;
-  }
+  disposeTerminal();
 
-  if (!mainWindow) {
-    return { success: false, error: "Window not initialized" };
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    return { success: false, error: "Window not available" };
   }
 
   const { cmd, args, label } = findCliBinary();
@@ -105,18 +143,17 @@ ipcMain.handle("terminal:spawn", async () => {
       } as Record<string, string>,
     });
 
-    mainWindow.webContents.send(
-      "terminal:data",
-      `\r\n[JEXXXUS CLI] ${label}\r\n\r\n`,
-    );
+    sendToRenderer("terminal:data", `\r\n[JEXXXUS CLI] ${label}\r\n\r\n`);
 
     ptyProcess.onData((data: string) => {
-      mainWindow?.webContents.send("terminal:data", data);
+      if (!sendToRenderer("terminal:data", data)) {
+        disposeTerminal();
+      }
     });
 
     ptyProcess.onExit(({ exitCode }: { exitCode: number }) => {
-      mainWindow?.webContents.send("terminal:exit", { code: exitCode });
-      mainWindow?.webContents.send(
+      sendToRenderer("terminal:exit", { code: exitCode });
+      sendToRenderer(
         "terminal:data",
         `\r\n[CLI exited with code ${exitCode}]\r\n`,
       );
@@ -153,16 +190,9 @@ ipcMain.handle("terminal:set-active", (_event, active: boolean) => {
 });
 
 ipcMain.handle("terminal:kill", () => {
-  if (ptyProcess) {
-    ptyProcess.kill();
-    ptyProcess = null;
-  }
+  disposeTerminal();
   return { success: true };
 });
-
-let pendingResize: { cols: number; rows: number } | null = null;
-let resizeTimer: ReturnType<typeof setTimeout> | null = null;
-let lastAppliedResize: { cols: number; rows: number } | null = null;
 
 ipcMain.handle("terminal:resize", (_event, cols: number, rows: number) => {
   if (!ptyProcess) {
