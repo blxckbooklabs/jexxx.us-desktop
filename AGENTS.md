@@ -101,19 +101,20 @@ src/
 
 ### Auth Flow
 
-1. On launch, main process restores Clerk session from macOS Keychain
-   (`keytar`, service `com.jexxxus.desktop`) with encrypted file fallback in
-   `userData/auth-session.json`. Falls back to `~/.jexxxus/credentials.json` if
-   the user already authenticated via JEXXXUS | CLI. Expired tokens refresh via
-   `POST /api/auth/cli/token` before the window mounts.
+1. On launch, main process restores Clerk session from
+   `safeStorage`-encrypted `userData/auth-session.bin` (macOS Keychain via
+   Electron — no `keytar` native module). Migrates legacy `auth-session.json`.
+   Falls back to `~/.jexxxus/credentials.json` if the user already authenticated
+   via JEXXXUS | CLI. Expired tokens refresh via `POST /api/auth/cli/token`
+   before the window mounts.
 2. If none → LoginScreen with "Sign in with JEXXXUS" button
 3. Click → POST `/api/auth/cli/device/start` to secure.jexxx.us → get userCode
 4. Opens `secure.jexxx.us/auth/cli?code=XXX` in default browser
 5. App polls `/api/auth/cli/poll` every 2s → receives Clerk JWT on approval
-6. JWT persisted to Keychain + file fallback → Clerk cookies injected into
+6. JWT persisted via `safeStorage` → Clerk cookies injected into
    `session.defaultSession` (`__session` + `__clerk_db_jwt` on all platform
-   origins) → webviews load with user context. Logout clears Keychain, file,
-   and Clerk cookies.
+   origins) → webviews load with user context. Logout clears encrypted session
+   file and Clerk cookies.
 7. Auth browser step uses `shell.openExternal` (not renderer `window.open`); shell mounts only after `consumed` poll + staged webview load (`partition="persist:default"`)
 
 ### Platform Webviews

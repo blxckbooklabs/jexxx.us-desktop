@@ -12,7 +12,11 @@ import {
 
 app.whenReady().then(async () => {
   registerIpcHandlers();
-  await restoreAuthSession();
+  try {
+    await restoreAuthSession();
+  } catch (err) {
+    console.error("[auth] Session restore failed — continuing to login:", err);
+  }
   const bindMainWindow = (win: BrowserWindow) => {
     setShellWebContents(win.webContents);
     attachWebviewGuestAutoRegister(win.webContents);

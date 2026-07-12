@@ -1,12 +1,18 @@
-import { app } from "electron";
+import { app, safeStorage } from "electron";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import keytar from "keytar";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 
-const KEYCHAIN_SERVICE = "com.jexxxus.desktop";
-const KEYCHAIN_ACCOUNT = "clerk-session";
-const SESSION_FILE = "auth-session.json";
+const SESSION_FILE = "auth-session.bin";
+/** v0.2.3 legacy plaintext fallback — migrated on read, then removed. */
+const LEGACY_SESSION_FILE = "auth-session.json";
 
 export interface PersistedAuthSession {
   token: string;
@@ -19,15 +25,75 @@ export interface PersistedAuthSession {
   refreshedAt?: string;
 }
 
-function sessionFilePath(): string {
+function userDataDir(): string {
   const dir = app.getPath("userData");
   mkdirSync(dir, { recursive: true });
-  return join(dir, SESSION_FILE);
+  return dir;
 }
 
-function writeSessionFile(session: PersistedAuthSession): void {
-  const path = sessionFilePath();
-  writeFileSync(path, JSON.stringify(session), { mode: 0o600 });
+function encryptedSessionPath(): string {
+  return join(userDataDir(), SESSION_FILE);
+}
+
+function legacySessionPath(): string {
+  return join(userDataDir(), LEGACY_SESSION_FILE);
+}
+
+function parseSessionJson(raw: string): PersistedAuthSession | null {
+  try {
+    const session = JSON.parse(raw) as PersistedAuthSession;
+    if (!session.token || !session.userId || !session.email) {
+      return null;
+    }
+    return session;
+  } catch {
+    return null;
+  }
+}
+
+function readEncryptedSessionFile(): PersistedAuthSession | null {
+  const path = encryptedSessionPath();
+  if (!existsSync(path)) {
+    return null;
+  }
+
+  try {
+    const data = readFileSync(path);
+    if (safeStorage.isEncryptionAvailable()) {
+      const json = safeStorage.decryptString(data);
+      return parseSessionJson(json);
+    }
+    return parseSessionJson(data.toString("utf8"));
+  } catch (err) {
+    console.warn("[auth-store] Failed to read encrypted session:", err);
+    return null;
+  }
+}
+
+function readLegacySessionFile(): PersistedAuthSession | null {
+  const path = legacySessionPath();
+  if (!existsSync(path)) {
+    return null;
+  }
+
+  try {
+    return parseSessionJson(readFileSync(path, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function writeEncryptedSessionFile(session: PersistedAuthSession): void {
+  const path = encryptedSessionPath();
+  const json = JSON.stringify(session);
+
+  if (safeStorage.isEncryptionAvailable()) {
+    const encrypted = safeStorage.encryptString(json);
+    writeFileSync(path, encrypted);
+  } else {
+    writeFileSync(path, json, { mode: 0o600 });
+  }
+
   try {
     chmodSync(path, 0o600);
   } catch {
@@ -35,21 +101,15 @@ function writeSessionFile(session: PersistedAuthSession): void {
   }
 }
 
-function readSessionFile(): PersistedAuthSession | null {
-  try {
-    const path = sessionFilePath();
-    const raw = readFileSync(path, "utf8");
-    return JSON.parse(raw) as PersistedAuthSession;
-  } catch {
-    return null;
-  }
-}
-
-function deleteSessionFile(): void {
-  try {
-    unlinkSync(sessionFilePath());
-  } catch {
-    /* ignore */
+function deleteSessionFiles(): void {
+  for (const path of [encryptedSessionPath(), legacySessionPath()]) {
+    try {
+      if (existsSync(path)) {
+        unlinkSync(path);
+      }
+    } catch {
+      /* ignore */
+    }
   }
 }
 
@@ -66,7 +126,7 @@ export function loadCliCredentialsFallback(): PersistedAuthSession | null {
       userId?: string;
       fullName?: string;
       imageUrl?: string | null;
-      credentials?: PersistedAuthSession & { accessToken?: string };
+      credentials?: PersistedAuthSession & { accessToken?: string; token?: string };
     };
 
     const creds =
@@ -76,8 +136,7 @@ export function loadCliCredentialsFallback(): PersistedAuthSession | null {
           ? {
               ...data.credentials,
               accessToken:
-                (data.credentials as { accessToken?: string }).accessToken ??
-                (data.credentials as { token?: string }).token,
+                data.credentials.accessToken ?? data.credentials.token,
             }
           : null;
 
@@ -100,40 +159,34 @@ export function loadCliCredentialsFallback(): PersistedAuthSession | null {
 }
 
 export async function loadPersistedSession(): Promise<PersistedAuthSession | null> {
-  try {
-    const fromKeychain = await keytar.getPassword(
-      KEYCHAIN_SERVICE,
-      KEYCHAIN_ACCOUNT,
-    );
-    if (fromKeychain) {
-      return JSON.parse(fromKeychain) as PersistedAuthSession;
-    }
-  } catch (err) {
-    console.warn("[auth-store] Keychain read failed, trying file fallback:", err);
+  const encrypted = readEncryptedSessionFile();
+  if (encrypted) {
+    return encrypted;
   }
 
-  return readSessionFile();
+  const legacy = readLegacySessionFile();
+  if (legacy) {
+    await savePersistedSession(legacy);
+    return legacy;
+  }
+
+  return null;
 }
 
 export async function savePersistedSession(
   session: PersistedAuthSession,
 ): Promise<void> {
-  const payload = JSON.stringify(session);
+  writeEncryptedSessionFile(session);
 
   try {
-    await keytar.setPassword(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT, payload);
-  } catch (err) {
-    console.warn("[auth-store] Keychain write failed, using file fallback:", err);
-  }
-
-  writeSessionFile(session);
-}
-
-export async function clearPersistedSession(): Promise<void> {
-  try {
-    await keytar.deletePassword(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT);
+    if (existsSync(legacySessionPath())) {
+      unlinkSync(legacySessionPath());
+    }
   } catch {
     /* ignore */
   }
-  deleteSessionFile();
+}
+
+export async function clearPersistedSession(): Promise<void> {
+  deleteSessionFiles();
 }
