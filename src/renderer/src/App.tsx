@@ -104,7 +104,7 @@ export default function App() {
       <div className="flex h-screen items-center justify-center" style={{ background: "var(--bg-primary)" }}>
         <div className="crt-overlay" />
         <div className="grain-overlay" />
-        <div className="font-extended text-jexxxus-pink text-sm animate-pulse relative z-10">
+        <div className="font-extended text-sm animate-pulse relative z-10" style={{ color: "var(--text-primary)" }}>
           JEXXXUS
         </div>
       </div>
