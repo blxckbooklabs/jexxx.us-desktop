@@ -1,7 +1,9 @@
 appId: com.jexxxus.desktop
 productName: JEXXXUS
+copyright: Copyright © 2026 JEXXXUS, LLC
 directories:
   buildResources: build
+  output: dist
 files:
   - "!**/.vscode/*"
   - "!src/*"
@@ -12,31 +14,58 @@ files:
 asarUnpack:
   - resources/**
   - node_modules/node-pty/build/Release/*.node
-win:
-  executableName: jexxxus
-  target:
-    - nsis
-    - portable
-portable:
-  artifactName: ${name}-${version}-portable.${ext}
-nsis:
-  artifactName: ${name}-${version}-setup.${ext}
-  shortcutName: ${productName}
-  uninstallDisplayName: ${productName}
-  createDesktopShortcut: always
-  oneClick: true
-  perMachine: false
+  - node_modules/node-pty/prebuilds/**/*
 mac:
-  artifactName: ${name}-${version}-${arch}-${os}.${ext}
+  category: public.app-category.productivity
   icon: build/icon.icns
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.inherit.plist
   hardenedRuntime: true
   gatekeeperAssess: false
-  notarize: true
+  # Set to true + provide Apple credentials in CI for notarized builds
+  notarize: false
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+    - target: pkg
+      arch:
+        - x64
+        - arm64
+    - target: zip
+      arch:
+        - x64
+        - arm64
 dmg:
-  artifactName: ${name}-${version}-${arch}.${ext}
+  artifactName: JEXXXUS-${version}-${arch}.${ext}
+  title: JEXXXUS ${version}
+pkg:
+  artifactName: JEXXXUS-${version}-${arch}.${ext}
+  installLocation: /Applications
+win:
+  executableName: jexxxus
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+        - arm64
+    - target: portable
+      arch:
+        - x64
+        - arm64
+portable:
+  artifactName: JEXXXUS-${version}-${arch}-portable.${ext}
+nsis:
+  artifactName: JEXXXUS-${version}-${arch}-setup.${ext}
+  shortcutName: ${productName}
+  uninstallDisplayName: ${productName}
+  createDesktopShortcut: always
+  oneClick: true
+  perMachine: false
 linux:
+  icon: build/icon.png
   target:
     - AppImage
     - deb
@@ -46,11 +75,15 @@ linux:
   synopsis: Native desktop app for the JEXXXUS ecosystem
   description: >-
     JEXXXUS is a native desktop app that unifies BLXCKBOOK, BLXCKCHAT, NXT.spread,
-    JEXXXUS | TV, JEXXXUS | Music, VEIL, and the JEXXXUS CLI into one window.
+    JEXXXUS | TV, JEXXXUS | Music, VEIL, JEXXXUS | Law, JEXXXUS | Docs, and the
+    JEXXXUS CLI into one window.
 appImage:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: JEXXXUS-${version}-${arch}.${ext}
+deb:
+  artifactName: JEXXXUS-${version}-${arch}.${ext}
 npmRebuild: false
 publish:
   provider: github
   owner: blxckbooklabs
   repo: jexxx.us-desktop
+  releaseType: release

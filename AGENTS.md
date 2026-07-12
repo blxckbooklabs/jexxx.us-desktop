@@ -75,7 +75,9 @@ src/
 - User clicks → download with progress bar → "Restart to update" →
   `autoUpdater.quitAndInstall()`
 - **No manual downloads** — updates happen natively within the app
-- Publishing: `npm run build:mac` → push DMG to GitHub releases → users auto-update
+- Publishing: push `v*` tag → GitHub Actions (`.github/workflows/release.yml`)
+  builds macOS DMG/PKG, Windows EXE, Linux AppImage/deb for x64 + ARM64 →
+  publishes GitHub Release → users auto-update via electron-updater
 
 ### Pre-auth branding
 

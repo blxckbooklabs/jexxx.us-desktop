@@ -1,6 +1,6 @@
 {
   "name": "jexxxus-desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "JEXXXUS — native desktop app for the entire ecosystem",
   "main": "./out/main/index.js",
   "author": "JEXXXUS, LLC",
@@ -16,9 +16,11 @@
     "build": "npm run typecheck && electron-vite build",
     "postinstall": "electron-builder install-app-deps && chmod +x node_modules/node-pty/prebuilds/*/spawn-helper node_modules/node-pty/prebuilds/*/pty.node 2>/dev/null || true",
     "build:unpack": "npm run build && electron-builder --dir",
-    "build:win": "npm run build && electron-builder --win",
+    "build:win": "electron-vite build && electron-builder --win",
     "build:mac": "electron-vite build && electron-builder --mac",
-    "build:linux": "electron-vite build && electron-builder --linux"
+    "build:mac:all": "electron-vite build && electron-builder --mac dmg pkg zip --x64 --arm64",
+    "build:linux": "electron-vite build && electron-builder --linux",
+    "build:release:local": "electron-vite build && electron-builder --mac dmg pkg zip --arm64"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
