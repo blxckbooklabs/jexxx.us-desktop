@@ -202,8 +202,6 @@ export default function App() {
 
       <div className="flex flex-1 flex-col min-w-0">
         <div className="title-bar-drag relative flex items-center justify-between h-12 px-4 border-b" style={{ background: "var(--bg-inset)", borderColor: "var(--border-color)" }}>
-          <div className="crt-overlay-local" />
-          <div className="grain-overlay-local" />
           <div className="font-extended text-xs relative z-10" style={{ color: "var(--text-muted)" }}>
             {platforms.find((p) => p.id === activePlatform)?.label}
           </div>

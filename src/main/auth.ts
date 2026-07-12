@@ -54,12 +54,12 @@ async function injectClerkCookies(accessToken: string, expiresAt?: string): Prom
   const subdomains = [
     "https://blxckbook.jexxx.us",
     "https://dxsh.blxckbook.jexxx.us",
+    "https://nxt.jexxx.us",
     "https://dxsh.nxt.jexxx.us",
     "https://secure.jexxx.us",
     "https://tv.jexxx.us",
     "https://veil.jexxx.us",
     "https://music.jexxx.us",
-    "https://clerk.jexxx.us",
   ];
 
   try {
