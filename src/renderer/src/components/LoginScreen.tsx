@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import JexxxusOrbLogo from "./JexxxusOrbLogo";
 
 interface LoginScreenProps {
   onAuthenticated: () => void;
@@ -105,6 +106,7 @@ export default function LoginScreen({ onAuthenticated }: LoginScreenProps) {
 
       <div className="relative z-10 flex flex-col items-center gap-8">
         <div className="flex flex-col items-center gap-3">
+          <JexxxusOrbLogo size="lg" className="mb-2" />
           <h1 className="font-extended text-3xl md:text-4xl" style={{ color: "var(--text-primary)" }}>
             <span>JEXXXUS</span>{" "}
             <span className="text-jexxxus-pink">| Desktop</span>

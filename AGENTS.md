@@ -77,6 +77,10 @@ src/
 - **No manual downloads** — updates happen natively within the app
 - Publishing: `npm run build:mac` → push DMG to GitHub releases → users auto-update
 
+### Pre-auth branding
+
+- Session-check splash and `LoginScreen` show the floating **wing6 orb** (`assets/wing6_orb.png`, same asset as [jexxx.us](https://jexxx.us) hero + favicon) centered above the JEXXXUS wordmark with `animate-orb-float` and pink drop-shadow.
+
 ### Auth Flow
 
 1. App checks for stored Clerk session (cached in memory; keychain in M2)

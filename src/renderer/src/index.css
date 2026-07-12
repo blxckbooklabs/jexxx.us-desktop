@@ -179,6 +179,21 @@ body {
   animation: rainbow-flow 6s linear infinite;
 }
 
+/* Orb float — matches jexxx.us hero wing6_orb */
+@keyframes orb-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-20px) rotate(5deg);
+  }
+}
+
+.animate-orb-float {
+  animation: orb-float 6s ease-in-out infinite;
+}
+
 /* ===== VHS Glitch ===== */
 @keyframes vhs-glitch {
   0% { transform: translate(0); filter: hue-rotate(0deg); }

@@ -7,6 +7,7 @@ import PlatformView from "./components/PlatformView";
 import TerminalPanel from "./components/TerminalPanel";
 import TerminalDockGuide from "./components/TerminalDockGuide";
 import LoginScreen from "./components/LoginScreen";
+import JexxxusOrbLogo from "./components/JexxxusOrbLogo";
 import { usePlatformZoom } from "./hooks/usePlatformZoom";
 import {
   applyZoomToPlatform,
@@ -444,11 +445,14 @@ export default function App() {
       >
         <div className="crt-overlay" />
         <div className="grain-overlay" />
-        <div
-          className="font-extended text-sm animate-pulse relative z-10"
-          style={{ color: "var(--text-primary)" }}
-        >
-          JEXXXUS
+        <div className="relative z-10 flex flex-col items-center gap-4">
+          <JexxxusOrbLogo size="md" />
+          <div
+            className="font-extended text-sm animate-pulse"
+            style={{ color: "var(--text-primary)" }}
+          >
+            JEXXXUS
+          </div>
         </div>
       </div>
     );
