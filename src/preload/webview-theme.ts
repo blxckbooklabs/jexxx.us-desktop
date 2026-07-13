@@ -1,4 +1,4 @@
-import { ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer } from "electron";
 
 type Theme = "light" | "dark" | "system";
 
@@ -15,6 +15,14 @@ function reportTheme(theme: unknown): void {
   ipcRenderer.sendToHost("jexxxus-theme", theme);
 }
 
+try {
+  contextBridge.exposeInMainWorld("__JEXXXUS_DESKTOP_THEME__", {
+    report: (theme: unknown) => reportTheme(theme),
+  });
+} catch {
+  /* contextBridge unavailable */
+}
+
 window.addEventListener("jexxxus:themechange", (event) => {
   reportTheme((event as CustomEvent).detail);
 });
@@ -27,3 +35,15 @@ try {
 } catch {
   /* BroadcastChannel unavailable */
 }
+
+function pollLocalTheme(): void {
+  try {
+    const stored = localStorage.getItem("jexxxus-theme");
+    if (!isTheme(stored) || stored === lastReported) return;
+    reportTheme(stored);
+  } catch {
+    /* guest storage unavailable */
+  }
+}
+
+window.setInterval(pollLocalTheme, 500);

@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState, useCallback } from "react";
 import type { AppTheme } from "../lib/apply-platform-theme";
 import { syncThemeFromWebview } from "../lib/sync-webview-theme";
+import { installThemeBridgeHook } from "../lib/theme-bridge-hook";
 import { registerPlatformGuest } from "../lib/apply-platform-zoom";
 import { safeWebviewCall, type WebviewTag } from "../lib/webview";
 
@@ -104,6 +105,7 @@ export default function PlatformView({
     const handleDomReady = () => {
       setGuestReady(true);
       applyGuestApis();
+      installThemeBridgeHook(webview);
       void syncThemeFromWebview(webview, appTheme);
       registerGuest();
       safeWebviewCall(webview, (wv) => {
@@ -121,6 +123,7 @@ export default function PlatformView({
       setHasLoaded(true);
       hasLoadedRef.current = true;
       applyGuestApis();
+      installThemeBridgeHook(webview);
       void syncThemeFromWebview(webview, appTheme);
       registerGuest();
       safeWebviewCall(webview, (wv) => {

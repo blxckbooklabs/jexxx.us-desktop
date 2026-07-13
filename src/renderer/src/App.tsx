@@ -16,6 +16,7 @@ import {
   getPlatformWebview,
 } from "./lib/apply-platform-zoom";
 import { applyThemeToAllWebviews } from "./lib/apply-platform-theme";
+import { readThemeFromWebview } from "./lib/poll-webview-theme";
 import { reloadAllPlatforms } from "./lib/reload-all-platforms";
 import { safeWebviewCall } from "./lib/webview";
 
@@ -86,9 +87,11 @@ export default function App() {
   const platformAreaRef = useRef<HTMLDivElement>(null);
   const contentAreaRef = useRef<HTMLDivElement>(null);
   const webviewsReadyRef = useRef(false);
+  const themeRef = useRef<Theme>(theme);
   const webviewPreload = window.jexxxus.webview.themePreload;
 
   webviewsReadyRef.current = webviewsReady;
+  themeRef.current = theme;
 
   const handleZoomAction = useCallback(
     (action: "in" | "out" | "reset") => {
@@ -308,6 +311,26 @@ export default function App() {
       }
     });
   }, [authenticated, reloadAllWebviews]);
+
+  useEffect(() => {
+    if (!authenticated || !webviewsReady) return;
+
+    const pollActiveWebviewTheme = async () => {
+      const webTheme = await readThemeFromWebview(
+        getPlatformWebview(activePlatform),
+      );
+      if (webTheme && webTheme !== themeRef.current) {
+        await window.jexxxus.theme.reportFromWeb(webTheme);
+      }
+    };
+
+    void pollActiveWebviewTheme();
+    const interval = window.setInterval(() => {
+      void pollActiveWebviewTheme();
+    }, 600);
+
+    return () => clearInterval(interval);
+  }, [authenticated, webviewsReady, activePlatform]);
 
   useEffect(() => {
     const el = contentAreaRef.current;

@@ -24,15 +24,6 @@ function isTheme(value: unknown): value is Theme {
 /** Read the canonical jexxxus-theme cookie from the Electron session */
 async function readThemeCookie(): Promise<Theme | null> {
   try {
-    for (const origin of PLATFORM_ORIGINS) {
-      const cookies = await session.defaultSession.cookies.get({
-        url: origin,
-        name: THEME_COOKIE,
-      });
-      const match = cookies.find((cookie) => isTheme(cookie.value));
-      if (match) return match.value as Theme;
-    }
-
     const cookies = await session.defaultSession.cookies.get({
       name: THEME_COOKIE,
     });
