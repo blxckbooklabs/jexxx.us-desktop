@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  <strong>Latest release: <a href="https://github.com/blxckbooklabs/jexxx.us-desktop/releases/tag/v0.2.12">v0.2.12</a></strong>
+</p>
+
+<p align="center">
   <a href="https://github.com/blxckbooklabs/jexxx.us-desktop/releases/latest"><img src="https://img.shields.io/github/v/release/blxckbooklabs/jexxx.us-desktop?label=version&color=ec4899&style=flat-square" alt="Version"></a>
   <a href="https://github.com/blxckbooklabs/jexxx.us-desktop/releases"><img src="https://img.shields.io/github/downloads/blxckbooklabs/jexxx.us-desktop/total?color=ec4899&style=flat-square" alt="Downloads"></a>
   <a href="https://github.com/blxckbooklabs/jexxx.us-desktop/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-ec4899?style=flat-square" alt="License"></a>
@@ -26,8 +30,8 @@ between websites — everything is one click away.
 
 | | Platform | What it is |
 |---|---|---|
-| 📓 | **BLXCKBOOK** | Private vault — contacts, journals, timeline |
-| 📊 | **NXT.spread** | Memory synthesis dashboard |
+| 📓 | **BLXCKBOOK** | Private vault dashboard (`dxsh.blxckbook.jexxx.us`) |
+| 📊 | **NXT.spread** | Memory synthesis dashboard (`dxsh.nxt.jexxx.us`) |
 | 💬 | **BLXCKCHAT** | AI agent chat terminal |
 | 📺 | **JEXXXUS \| TV** | Biblio-erotic video streaming |
 | ✒️ | **VEIL** | Public written erotica |
@@ -71,20 +75,28 @@ its own zoom level when you switch tabs.
 
 ### 🌓 Theme Sync (Shell ↔ Web)
 
-The title-bar theme toggle stays in sync with every platform webview. Change
-light, dark, or system mode in BLXCKCHAT, VEIL, Law, Docs, or the native
-toggle — all surfaces update together.
+Bidirectional. The title-bar toggle stays in sync with every platform webview
+via a context-isolation bridge (`jexxxus:themechange` / `BroadcastChannel` /
+`localStorage`). Change light, dark, or system in any wrapper or the native
+toggle — all surfaces update together without flicker loops.
 
 ### 🔁 Auth Sync Across Platforms
 
 Sign in or out via Clerk on **any** sub-app and all platform tabs reload
-automatically so the shared session applies everywhere (debounced, no reload
-storms).
+automatically so the shared session applies everywhere. Sync keys off Clerk user
+identity (JWT `sub`), not token refresh churn — debounced, no reload storms.
 
-### ↻ Scoped Reload
+### 📓 BLXCKBOOK / NXT Dashboard Guard
 
-**Cmd+R** reloads **all** platform webviews at once — the shell stays open and
-your selected sidebar tab does not change.
+The shell keeps BLXCKBOOK and NXT.spread on their **dxsh.** dashboard hosts. If
+Clerk redirects a signed-in session to the public `blxckbook.jexxx.us` or
+`nxt.jexxx.us` marketing pages, the desktop app redirects back and re-injects
+session cookies.
+
+### ↻ Reload All Tabs
+
+**Cmd+R** / **Ctrl+R** reloads **all** platform webviews at once — the shell
+stays open and your selected sidebar tab does not change.
 
 ### 🪟 Native Window Controls
 
@@ -185,9 +197,10 @@ Push a version tag to trigger multi-platform CI builds and publish a GitHub
 Release with all installers:
 
 ```bash
-# bump version in package.json, then:
-git tag v0.2.0
+# bump version in package.json, add .github/release-notes/vX.Y.Z.md, then:
+git tag -a v0.2.12 -m "JEXXXUS | Desktop v0.2.12"
 git push origin main --tags
+gh release create v0.2.12 --title "JEXXXUS | Desktop v0.2.12" --notes-file .github/release-notes/v0.2.12.md
 ```
 
 GitHub Actions builds macOS (DMG/PKG), Windows (EXE), and Linux (AppImage/deb)
