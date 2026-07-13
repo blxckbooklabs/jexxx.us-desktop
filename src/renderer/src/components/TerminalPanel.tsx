@@ -4,7 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import type { TerminalDock } from "../../../shared/terminal-dock";
 import { burstFit, waitForNonZeroSize } from "../lib/terminal-layout";
-import { extractOsc52Copies } from "../lib/terminal-osc52";
+
 
 interface TerminalPanelProps {
   open: boolean;
@@ -247,12 +247,8 @@ export default function TerminalPanel({
     fitRef.current = fitAddon;
 
     const disposeData = window.jexxxus.terminal.onData((data: string) => {
-      const { cleaned, copies } = extractOsc52Copies(data);
-      for (const text of copies) {
-        void window.jexxxus.clipboard.writeText(text);
-      }
-      if (cleaned) {
-        term.write(cleaned);
+      if (data) {
+        term.write(data);
       }
     });
 

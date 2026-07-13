@@ -1,12 +1,14 @@
-import { ipcMain, BrowserWindow, app } from "electron";
+import { clipboard, ipcMain, BrowserWindow, app } from "electron";
 import { spawn as ptySpawn } from "node-pty";
 import { execSync } from "node:child_process";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { kingdomCliEnv } from "../shared/kingdom-env.js";
+import { Osc52StreamParser } from "../shared/terminal-osc52.js";
 
 let ptyProcess: ReturnType<typeof ptySpawn> | null = null;
+const osc52Parser = new Osc52StreamParser();
 let mainWindow: BrowserWindow | null = null;
 let terminalInputActive = false;
 let pendingResize: { cols: number; rows: number } | null = null;
@@ -51,6 +53,7 @@ export function disposeTerminal(): void {
     }
     ptyProcess = null;
   }
+  osc52Parser.reset();
   terminalInputActive = false;
   lastAppliedResize = null;
   pendingResize = null;
@@ -271,7 +274,16 @@ function startPty(): {
     );
 
     ptyProcess.onData((data: string) => {
-      if (!sendToRenderer("terminal:data", data)) {
+      const { cleaned, copies } = osc52Parser.feed(data);
+      for (const text of copies) {
+        try {
+          clipboard.writeText(text);
+        } catch {
+          /* best-effort */
+        }
+      }
+      if (!cleaned) return;
+      if (!sendToRenderer("terminal:data", cleaned)) {
         disposeTerminal();
       }
     });

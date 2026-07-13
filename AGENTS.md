@@ -46,8 +46,10 @@ Owned by the JEXXXUS desktop engineering team.
     scopes data). Injected into the PTY env + `resources/jexxxus-cli/.env`.
     Never bundle `SUPABASE_KEY` (service role). Desktop auth mirrors Clerk tokens
     to `~/.jexxxus/credentials.json` for `loadCredentials()` in the CLI.
-  - **Clipboard:** BLXCKCHAT TUI copy uses OSC 52 in embedded mode; renderer
-    `terminal-osc52.ts` decodes sequences and writes via `clipboard:write-text`.
+  - **Clipboard:** Dye `useSelection().copy()` emits OSC 52 with ST (`ESC \`)
+    termination; CLI `tui-snapshot.ts` uses BEL in embedded mode. Main-process
+    `src/shared/terminal-osc52.ts` strips both from PTY output and writes via
+    `electron.clipboard` (not xterm — it does not apply OSC 52).
 
 ### Process Structure
 
