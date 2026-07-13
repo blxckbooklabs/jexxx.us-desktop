@@ -27,6 +27,7 @@ interface JexxxusApi {
       fullName?: string;
       imageUrl?: string | null;
     } | null>;
+    syncCookies: () => Promise<{ success: boolean }>;
     logout: () => Promise<{ success: boolean }>;
   };
   terminal: {

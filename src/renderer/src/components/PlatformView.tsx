@@ -102,10 +102,17 @@ export default function PlatformView({
       }
     };
 
+    const syncDashboardCookies = () => {
+      if (platformId === "blxckbook" || platformId === "nxt") {
+        void window.jexxxus.auth.syncCookies?.();
+      }
+    };
+
     const handleDomReady = () => {
       setGuestReady(true);
       applyGuestApis();
       installThemeBridgeHook(webview);
+      syncDashboardCookies();
       void syncThemeFromWebview(webview, appTheme);
       registerGuest();
       safeWebviewCall(webview, (wv) => {
@@ -124,6 +131,7 @@ export default function PlatformView({
       hasLoadedRef.current = true;
       applyGuestApis();
       installThemeBridgeHook(webview);
+      syncDashboardCookies();
       void syncThemeFromWebview(webview, appTheme);
       registerGuest();
       safeWebviewCall(webview, (wv) => {

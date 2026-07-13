@@ -51,6 +51,12 @@ export function getStoredSession(): AuthSession | null {
   return cachedSession;
 }
 
+/** Re-inject Clerk cookies from the cached shell session (before dashboard webviews load). */
+export async function refreshClerkSessionCookies(): Promise<void> {
+  if (!cachedSession?.token) return;
+  await injectClerkCookies(cachedSession.token, cachedSession.expiresAt);
+}
+
 function tokenExpiryMs(expiresAt?: string): number | null {
   if (!expiresAt) return null;
   const ms = new Date(expiresAt).getTime();
@@ -298,6 +304,12 @@ ipcMain.handle("auth:device-start", async () => startDeviceAuth());
 ipcMain.handle("auth:device-poll", async (_event, userCode: string) => pollDeviceAuth(userCode));
 
 ipcMain.handle("auth:get-session", () => cachedSession);
+
+ipcMain.handle("auth:sync-cookies", async () => {
+  if (!cachedSession?.token) return { success: false };
+  await refreshClerkSessionCookies();
+  return { success: true };
+});
 
 ipcMain.handle("auth:logout", async () => {
   cachedSession = null;

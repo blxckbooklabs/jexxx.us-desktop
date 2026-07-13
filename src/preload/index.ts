@@ -34,6 +34,7 @@ const api = {
     devicePoll: (userCode: string) =>
       ipcRenderer.invoke("auth:device-poll", userCode),
     getSession: () => ipcRenderer.invoke("auth:get-session"),
+    syncCookies: () => ipcRenderer.invoke("auth:sync-cookies"),
     logout: () => ipcRenderer.invoke("auth:logout"),
   },
 

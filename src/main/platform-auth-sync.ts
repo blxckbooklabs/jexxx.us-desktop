@@ -7,7 +7,7 @@ const SYNC_COOLDOWN_MS = 4000;
 const STARTUP_GRACE_MS = 5000;
 
 let shellWindow: BrowserWindow | null = null;
-let lastFingerprint: string | null = null;
+let lastIdentity: string | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let initialized = false;
 let initAt = 0;
@@ -55,30 +55,51 @@ function pickSessionValue(cookies: Electron.Cookie[]): string | null {
   return best;
 }
 
-function sessionFingerprint(cookies: Electron.Cookie[]): string {
-  const session = pickSessionValue(cookies);
-  if (!session) return "guest";
-  return `authed:${session.slice(0, 48)}:${session.length}`;
+function decodeJwtSub(token: string): string | null {
+  const parts = token.split(".");
+  if (parts.length < 2) return null;
+
+  try {
+    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    const json = Buffer.from(padded, "base64").toString("utf8");
+    const payload = JSON.parse(json) as { sub?: string };
+    return typeof payload.sub === "string" && payload.sub.length > 0
+      ? payload.sub
+      : null;
+  } catch {
+    return null;
+  }
 }
 
-async function readFingerprint(): Promise<string> {
+function sessionIdentity(cookies: Electron.Cookie[]): string {
+  const token = pickSessionValue(cookies);
+  if (!token) return "guest";
+
+  const sub = decodeJwtSub(token);
+  if (sub) return `user:${sub}`;
+
+  return `token:${token.length}`;
+}
+
+async function readIdentity(): Promise<string> {
   const cookies = await session.defaultSession.cookies.get({
     domain: ".jexxx.us",
   });
-  return sessionFingerprint(cookies);
+  return sessionIdentity(cookies);
 }
 
 async function refreshAuthState(triggerSync: boolean): Promise<void> {
   try {
-    const fingerprint = await readFingerprint();
+    const identity = await readIdentity();
 
-    if (lastFingerprint === null) {
-      lastFingerprint = fingerprint;
+    if (lastIdentity === null) {
+      lastIdentity = identity;
       return;
     }
 
-    if (fingerprint === lastFingerprint) return;
-    lastFingerprint = fingerprint;
+    if (identity === lastIdentity) return;
+    lastIdentity = identity;
 
     if (triggerSync) {
       scheduleAuthSync(false);
@@ -90,8 +111,8 @@ async function refreshAuthState(triggerSync: boolean): Promise<void> {
 
 /** Notify renderer to reload all platform webviews (app login/logout). */
 export function notifyPlatformAuthSync(): void {
-  void readFingerprint().then((fingerprint) => {
-    lastFingerprint = fingerprint;
+  void readIdentity().then((identity) => {
+    lastIdentity = identity;
     scheduleAuthSync(true);
   });
 }

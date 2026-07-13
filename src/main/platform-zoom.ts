@@ -11,6 +11,7 @@ import {
   registerPlatformGuestForReload,
   setActivePlatformForReload,
 } from "./platform-reload.js";
+import { attachDashboardGuard } from "./platform-dashboard-guard.js";
 
 let shellWebContents: WebContents | null = null;
 const guestByPlatform = new Map<string, WebContents>();
@@ -75,6 +76,8 @@ function applyAllGuestZooms(): void {
 function attachGuestLifecycle(guest: WebContents): void {
   if (guest.isDestroyed() || lifecycleAttached.has(guest)) return;
   lifecycleAttached.add(guest);
+
+  attachDashboardGuard(guest);
 
   const handleGuestNavigation = () => {
     tryRegisterGuestFromUrl(guest);
