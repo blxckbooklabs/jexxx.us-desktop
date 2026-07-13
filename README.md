@@ -59,13 +59,32 @@ No manual downloads required for existing installs — updates happen in-app via
 ### 💻 Pull-Out CLI Terminal
 
 Toggle **JEXXXUS \| CLI** from the sidebar to access the full `jexxxus` CLI
-without leaving the app. Drag the panel header to dock left, right, top, or
-bottom. The session persists when you close the panel.
+without leaving the app. Drag the **JEXXXUS CLI** title strip to snap the panel
+to left, right, top, or bottom, or use the arrow dock picker in the terminal
+header (pink = active). Resize via the rainbow edge divider. The session
+persists when you close the panel.
 
 ### 🔍 Per-Platform Zoom
 
 Cmd+, / Cmd− / Cmd+0 adjust zoom on the active platform only. Each app remembers
 its own zoom level when you switch tabs.
+
+### 🌓 Theme Sync (Shell ↔ Web)
+
+The title-bar theme toggle stays in sync with every platform webview. Change
+light, dark, or system mode in BLXCKCHAT, VEIL, Law, Docs, or the native
+toggle — all surfaces update together.
+
+### 🔁 Auth Sync Across Platforms
+
+Sign in or out via Clerk on **any** sub-app and all platform tabs reload
+automatically so the shared session applies everywhere (debounced, no reload
+storms).
+
+### ↻ Scoped Reload
+
+**Cmd+R** reloads only the **active** sidebar platform — not the whole app and
+not BLXCKBOOK by default. Your selected tab is remembered across reloads.
 
 ### 🪟 Native Window Controls
 
