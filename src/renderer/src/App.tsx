@@ -9,6 +9,7 @@ import TerminalDockGuide from "./components/TerminalDockGuide";
 import LoginScreen from "./components/LoginScreen";
 import JexxxusOrbLogo from "./components/JexxxusOrbLogo";
 import { usePlatformZoom } from "./hooks/usePlatformZoom";
+import { useTerminalLayoutInteraction } from "./hooks/useTerminalLayoutInteraction";
 import {
   applyZoomToPlatform,
   applyZoomToPlatforms,
@@ -26,7 +27,6 @@ import {
   TERMINAL_SIZE_MAX,
   TERMINAL_SIZE_DEFAULT,
   isHorizontalDock,
-  nearestDock,
   getDockSlotOrders,
   getTerminalShellStyle,
 } from "../../shared/terminal-dock";
@@ -68,8 +68,6 @@ export default function App() {
   const [terminalMounted, setTerminalMounted] = useState(false);
   const [terminalDock, setTerminalDock] = useState<TerminalDock>(loadTerminalDock);
   const [terminalSize, setTerminalSize] = useState(loadTerminalSize);
-  const [dockPreview, setDockPreview] = useState<TerminalDock | null>(null);
-  const [isDockDragging, setIsDockDragging] = useState(false);
   const [contentBounds, setContentBounds] = useState<ContentBounds | null>(
     null,
   );
@@ -79,16 +77,12 @@ export default function App() {
   const [authChecking, setAuthChecking] = useState(true);
   const [webviewsReady, setWebviewsReady] = useState(false);
   const [theme, setTheme] = useState<Theme>("system");
-  const resizingRef = useRef(false);
-  const dockDraggingRef = useRef(false);
-  const dockDragPosRef = useRef({ x: 0, y: 0 });
   const contentBoundsRef = useRef<ContentBounds>({
     left: 0,
     top: 0,
     right: 0,
     bottom: 0,
   });
-  const dockPreviewRafRef = useRef<number | null>(null);
   const platformAreaRef = useRef<HTMLDivElement>(null);
   const contentAreaRef = useRef<HTMLDivElement>(null);
   const themeRef = useRef<Theme>(theme);
@@ -212,21 +206,18 @@ export default function App() {
     return Math.max(TERMINAL_SIZE_MIN, Math.min(TERMINAL_SIZE_MAX, value));
   }, []);
 
-  const handleResizeMouseDown = useCallback(() => {
-    resizingRef.current = true;
-    document.body.style.userSelect = "none";
-    document.body.style.cursor = isHorizontalDock(terminalDock)
-      ? "row-resize"
-      : "col-resize";
-  }, [terminalDock]);
-
-  const handleDockDragStart = useCallback(() => {
-    dockDraggingRef.current = true;
-    setIsDockDragging(true);
-    setDockPreview(terminalDock);
-    document.body.style.userSelect = "none";
-    document.body.style.cursor = "grabbing";
-  }, [terminalDock]);
+  const {
+    dockPreview,
+    isDockDragging,
+    resizeHandleProps,
+    headerDragProps,
+  } = useTerminalLayoutInteraction({
+    terminalDock,
+    setTerminalDock,
+    setTerminalSize,
+    contentBoundsRef,
+    clampTerminalSize,
+  });
 
   const syncContentBounds = useCallback(() => {
     const el = contentAreaRef.current;
@@ -365,70 +356,6 @@ export default function App() {
     observer.observe(area);
     return () => observer.disconnect();
   }, [activePlatform, terminalOpen, terminalDock, terminalSize, authenticated]);
-
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      if (dockDraggingRef.current) {
-        dockDragPosRef.current = { x: e.clientX, y: e.clientY };
-        if (dockPreviewRafRef.current !== null) {
-          cancelAnimationFrame(dockPreviewRafRef.current);
-        }
-        dockPreviewRafRef.current = requestAnimationFrame(() => {
-          dockPreviewRafRef.current = null;
-          const bounds = contentBoundsRef.current;
-          const next = nearestDock(e.clientX, e.clientY, bounds);
-          setDockPreview((prev) => (prev === next ? prev : next));
-        });
-        return;
-      }
-
-      if (!resizingRef.current) return;
-
-      const bounds = contentBoundsRef.current;
-      if (isHorizontalDock(terminalDock)) {
-        const fromTop = e.clientY - bounds.top;
-        const fromBottom = bounds.bottom - e.clientY;
-        const next = terminalDock === "top" ? fromTop : fromBottom;
-        setTerminalSize(clampTerminalSize(next));
-      } else {
-        const fromLeft = e.clientX - bounds.left;
-        const fromRight = bounds.right - e.clientX;
-        const next = terminalDock === "left" ? fromLeft : fromRight;
-        setTerminalSize(clampTerminalSize(next));
-      }
-    };
-
-    const handleMouseUp = () => {
-      if (resizingRef.current) {
-        resizingRef.current = false;
-        document.body.style.cursor = "";
-        document.body.style.userSelect = "";
-      }
-      if (dockDraggingRef.current) {
-        dockDraggingRef.current = false;
-        setIsDockDragging(false);
-        document.body.style.cursor = "";
-        document.body.style.userSelect = "";
-        if (dockPreviewRafRef.current !== null) {
-          cancelAnimationFrame(dockPreviewRafRef.current);
-          dockPreviewRafRef.current = null;
-        }
-        const { x, y } = dockDragPosRef.current;
-        const next = nearestDock(x, y, contentBoundsRef.current);
-        if (next !== terminalDock) {
-          setTerminalDock(next);
-        }
-        setDockPreview(null);
-      }
-    };
-
-    window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseup", handleMouseUp);
-    return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
-    };
-  }, [terminalDock, clampTerminalSize]);
 
   useEffect(() => {
     if (!authenticated) return;
@@ -578,18 +505,26 @@ export default function App() {
 
       {terminalMounted && terminalOpen && (
         <div
-          onMouseDown={handleResizeMouseDown}
-          className={`shrink-0 transition-opacity hover:opacity-100 ${
+          {...resizeHandleProps}
+          className={`relative z-30 shrink-0 touch-none select-none transition-opacity hover:opacity-100 ${
             horizontalDock
-              ? "h-1 w-full cursor-row-resize"
-              : "h-full w-1 cursor-col-resize"
-          } ${isDockDragging ? "opacity-40" : "opacity-70"}`}
+              ? "h-3 w-full cursor-row-resize"
+              : "h-full w-3 cursor-col-resize"
+          } ${isDockDragging ? "opacity-40" : "opacity-80"}`}
           style={{
             order: slotOrders.resize,
-            background: "var(--border-color)",
           }}
         >
-          <div className="vhs-rainbow-strip h-full w-full opacity-60" />
+          <div
+            className={`pointer-events-none absolute ${
+              horizontalDock
+                ? "left-0 right-0 top-1/2 h-1 -translate-y-1/2"
+                : "bottom-0 left-1/2 top-0 w-1 -translate-x-1/2"
+            }`}
+            style={{ background: "var(--border-color)" }}
+          >
+            <div className="vhs-rainbow-strip h-full w-full opacity-60" />
+          </div>
         </div>
       )}
       {terminalMounted && (
@@ -610,7 +545,7 @@ export default function App() {
             dock={terminalDock}
             panelSize={terminalSize}
             onDockChange={setTerminalDock}
-            onDockDragStart={handleDockDragStart}
+            headerDragProps={headerDragProps}
           />
         </div>
       )}

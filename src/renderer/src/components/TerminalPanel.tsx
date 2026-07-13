@@ -6,12 +6,20 @@ import type { TerminalDock } from "../../../shared/terminal-dock";
 import { burstFit, waitForNonZeroSize } from "../lib/terminal-layout";
 
 
+interface HeaderDragProps {
+  onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onPointerCancel: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onLostPointerCapture: (e: React.PointerEvent<HTMLDivElement>) => void;
+}
+
 interface TerminalPanelProps {
   open: boolean;
   dock: TerminalDock;
   panelSize: number;
   onDockChange: (dock: TerminalDock) => void;
-  onDockDragStart: () => void;
+  headerDragProps: HeaderDragProps;
 }
 
 type CliInfo = Awaited<ReturnType<typeof window.jexxxus.terminal.getCliInfo>>;
@@ -64,7 +72,7 @@ export default function TerminalPanel({
   dock,
   panelSize,
   onDockChange,
-  onDockDragStart,
+  headerDragProps,
 }: TerminalPanelProps) {
   const terminalContainerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -317,12 +325,6 @@ export default function TerminalPanel({
     void syncLayout({ force: true });
   }, [panelSize, dock, open, syncLayout]);
 
-  const handleHeaderMouseDown = (e: React.MouseEvent) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    onDockDragStart();
-  };
-
   const handleRestart = async () => {
     setRunning(false);
     spawnedRef.current = false;
@@ -376,9 +378,9 @@ export default function TerminalPanel({
       style={{ background: "var(--bg-primary)" }}
     >
       <div
-        className="relative z-20 flex shrink-0 cursor-grab items-center justify-between border-b px-3 py-2 active:cursor-grabbing"
+        {...headerDragProps}
+        className="relative z-20 flex shrink-0 touch-none cursor-grab select-none items-center justify-between border-b px-3 py-2 active:cursor-grabbing"
         style={{ borderColor: "var(--border-color)" }}
-        onMouseDown={handleHeaderMouseDown}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <span
@@ -434,7 +436,7 @@ export default function TerminalPanel({
                   className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-all ${
                     selected
                       ? "bg-jexxxus-pink text-white shadow-md shadow-jexxxus-pink/35"
-                      : "border border-white/25 bg-white/10 text-white/80 hover:border-white/40 hover:bg-white/15 hover:text-white"
+                      : "border border-black/20 bg-neutral-200 text-neutral-900 hover:border-black/30 hover:bg-neutral-300 hover:text-black"
                   }`}
                 >
                   {DockArrow[opt.id]}

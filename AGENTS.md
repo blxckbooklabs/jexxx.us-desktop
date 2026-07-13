@@ -172,7 +172,7 @@ External links open in the default browser (not in-app).
 
 - Pull-out panel (toggle via sidebar terminal icon); dock to **right**, **left**, **top**, or **bottom**
 - **Session persistence:** closing the panel hides it without killing the PTY or xterm buffer; reopening resumes the live CLI session. Only `/reset` (in the CLI TUI) or **Restart** (after a crash) or **logout** starts fresh
-- Drag the **JEXXXUS CLI** header to snap the panel to any screen edge; a VHS rainbow split-line previews the drop zone; position persists in `localStorage`
+- Drag the **JEXXXUS CLI** header to snap the panel to any screen edge (`useTerminalLayoutInteraction` — pointer capture on header/resize handle, not window `mouseup`); VHS rainbow split-line previews drop zone; position persists in `localStorage`. Resize handle uses 12px hit target (`w-3`/`h-3`) with 4px visible strip.
 - Terminal uses a **stable CSS Grid cell** (`key="jexxxus-cli-terminal"`) so dock changes never remount the PTY (prevents flicker)
 - Edge resize handle adjusts width (left/right) or height (top/bottom); size persists in `localStorage`
 - Spawns the `jexxxus` CLI binary via node-pty (node + script path)
