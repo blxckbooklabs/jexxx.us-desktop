@@ -436,7 +436,7 @@ export default function TerminalPanel({
                   className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-all ${
                     selected
                       ? "bg-jexxxus-pink text-white shadow-md shadow-jexxxus-pink/35"
-                      : "border border-black/20 bg-neutral-200 text-neutral-900 hover:border-black/30 hover:bg-neutral-300 hover:text-black"
+                      : "border border-black/15 bg-neutral-100 text-neutral-900 hover:border-black/25 hover:bg-neutral-200 hover:text-black"
                   }`}
                 >
                   {DockArrow[opt.id]}
