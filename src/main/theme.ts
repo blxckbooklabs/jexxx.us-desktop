@@ -2,35 +2,41 @@ import { session, ipcMain, BrowserWindow } from "electron";
 import { PLATFORM_ORIGINS } from "../shared/constants.js";
 
 const THEME_COOKIE = "jexxxus-theme";
-let currentTheme: "light" | "dark" | "system" = "system";
+type Theme = "light" | "dark" | "system";
+
+let currentTheme: Theme = "system";
 let mainWindow: BrowserWindow | null = null;
 
 export function setThemeWindow(win: BrowserWindow): void {
   mainWindow = win;
 }
 
-export function getCurrentTheme(): "light" | "dark" | "system" {
+export function getCurrentTheme(): Theme {
   return currentTheme;
 }
 
-/** Read the jexxxus-theme cookie from the Electron session */
-async function readThemeCookie(): Promise<"light" | "dark" | "system" | null> {
+function isTheme(value: unknown): value is Theme {
+  return value === "light" || value === "dark" || value === "system";
+}
+
+/** Read the canonical jexxxus-theme cookie from the Electron session */
+async function readThemeCookie(): Promise<Theme | null> {
   try {
     const ses = session.defaultSession;
     const cookies = await ses.cookies.get({ name: THEME_COOKIE });
-    if (cookies.length > 0) {
-      const val = cookies[0].value;
-      if (val === "light" || val === "dark" || val === "system") {
-        return val;
-      }
-    }
+    const valid = cookies.filter((cookie) => isTheme(cookie.value));
+    if (valid.length === 0) return null;
+
+    const domainCookie = valid.find((cookie) => cookie.domain === ".jexxx.us");
+    if (domainCookie) return domainCookie.value as Theme;
+
+    return valid[valid.length - 1].value as Theme;
   } catch {
-    // ignore
+    return null;
   }
-  return null;
 }
 
-function sendThemeToRenderer(theme: "light" | "dark" | "system"): void {
+function sendThemeToRenderer(theme: Theme): void {
   const win = mainWindow;
   if (!win || win.isDestroyed()) return;
   try {
@@ -41,52 +47,7 @@ function sendThemeToRenderer(theme: "light" | "dark" | "system"): void {
   }
 }
 
-/** Apply theme to the native app and notify renderer */
-function applyTheme(theme: "light" | "dark" | "system"): void {
-  if (theme === currentTheme) return;
-  currentTheme = theme;
-  sendThemeToRenderer(theme);
-}
-
-/** Initialize theme monitoring — call after window is created */
-export async function initThemeMonitoring(win: BrowserWindow): Promise<void> {
-  mainWindow = win;
-
-  // Read initial theme from cookie
-  const initial = await readThemeCookie();
-  if (initial) {
-    currentTheme = initial;
-    // Send initial theme after a short delay so renderer is ready
-    setTimeout(() => {
-      sendThemeToRenderer(initial);
-    }, 100);
-  }
-
-  // Listen for cookie changes (fires when webview changes theme)
-  session.defaultSession.cookies.on("changed", async (_e, cookie, cause) => {
-    if (cookie.name === THEME_COOKIE && cause !== "overwrite") {
-      const theme = await readThemeCookie();
-      if (theme) {
-        applyTheme(theme);
-      }
-    }
-  });
-
-  // Also poll every 500ms as a fallback (cookie changes from webview
-  // don't always trigger the 'changed' event reliably)
-  setInterval(async () => {
-    const theme = await readThemeCookie();
-    if (theme) {
-      applyTheme(theme);
-    }
-  }, 500);
-}
-
-/** Set the theme from the native app UI and sync to all platform origins */
-export async function setTheme(theme: "light" | "dark" | "system"): Promise<void> {
-  currentTheme = theme;
-  sendThemeToRenderer(theme);
-
+async function syncThemeCookies(theme: Theme): Promise<void> {
   try {
     const ses = session.defaultSession;
     const expirationDate = Math.floor(
@@ -111,9 +72,66 @@ export async function setTheme(theme: "light" | "dark" | "system"): Promise<void
   }
 }
 
+/** Apply theme to the native app and notify renderer */
+function applyTheme(theme: Theme): void {
+  if (theme === currentTheme) return;
+  currentTheme = theme;
+  sendThemeToRenderer(theme);
+}
+
+/** Initialize theme monitoring — call after window is created */
+export async function initThemeMonitoring(win: BrowserWindow): Promise<void> {
+  mainWindow = win;
+
+  const initial = await readThemeCookie();
+  if (initial) {
+    currentTheme = initial;
+    setTimeout(() => {
+      sendThemeToRenderer(initial);
+    }, 100);
+  }
+
+  session.defaultSession.cookies.on("changed", async (_e, cookie) => {
+    if (cookie.name !== THEME_COOKIE) return;
+    const theme = await readThemeCookie();
+    if (theme) {
+      applyTheme(theme);
+    }
+  });
+
+  setInterval(async () => {
+    const theme = await readThemeCookie();
+    if (theme) {
+      applyTheme(theme);
+    }
+  }, 500);
+}
+
+/** Set the theme from the native app UI and sync to all platform origins */
+export async function setTheme(theme: Theme): Promise<void> {
+  currentTheme = theme;
+  sendThemeToRenderer(theme);
+  await syncThemeCookies(theme);
+}
+
+/** Webview reported a user theme change — sync app + cookies without re-stomping */
+export async function applyThemeFromWeb(theme: Theme): Promise<void> {
+  if (!isTheme(theme)) return;
+  currentTheme = theme;
+  sendThemeToRenderer(theme);
+  await syncThemeCookies(theme);
+}
+
 ipcMain.handle("theme:get", () => currentTheme);
 
-ipcMain.handle("theme:set", (_event, theme: "light" | "dark" | "system") => {
-  setTheme(theme);
+ipcMain.handle("theme:set", (_event, theme: Theme) => {
+  if (!isTheme(theme)) return { success: false };
+  void setTheme(theme);
+  return { success: true };
+});
+
+ipcMain.handle("theme:report-from-web", (_event, theme: Theme) => {
+  if (!isTheme(theme)) return { success: false };
+  void applyThemeFromWeb(theme);
   return { success: true };
 });

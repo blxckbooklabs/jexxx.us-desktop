@@ -34,6 +34,15 @@ type Theme = "light" | "dark" | "system";
 
 const TERMINAL_DOCK_KEY = "jexxxus-terminal-dock";
 const TERMINAL_SIZE_KEY = "jexxxus-terminal-size";
+const ACTIVE_PLATFORM_KEY = "jexxxus-active-platform";
+
+function loadActivePlatform(): string {
+  const stored = localStorage.getItem(ACTIVE_PLATFORM_KEY);
+  if (stored && getPlatformById(stored)) {
+    return stored;
+  }
+  return "blxckbook";
+}
 
 function loadTerminalDock(): TerminalDock {
   const stored = localStorage.getItem(TERMINAL_DOCK_KEY);
@@ -52,7 +61,7 @@ function loadTerminalSize(): number {
 }
 
 export default function App() {
-  const [activePlatform, setActivePlatform] = useState<string>("blxckbook");
+  const [activePlatform, setActivePlatform] = useState<string>(loadActivePlatform);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalMounted, setTerminalMounted] = useState(false);
   const [terminalDock, setTerminalDock] = useState<TerminalDock>(loadTerminalDock);
@@ -96,6 +105,10 @@ export default function App() {
     },
     [activePlatform, adjustZoom, resetZoom, getZoom, zoomStep],
   );
+
+  useEffect(() => {
+    localStorage.setItem(ACTIVE_PLATFORM_KEY, activePlatform);
+  }, [activePlatform]);
 
   useEffect(() => {
     localStorage.setItem(TERMINAL_DOCK_KEY, terminalDock);
@@ -261,6 +274,16 @@ export default function App() {
   }, [authenticated, handleZoomAction]);
 
   useEffect(() => {
+    if (!authenticated) return;
+    const onReload = window.jexxxus?.platformReload?.onShortcut;
+    if (!onReload) return;
+    return onReload((platformId) => {
+      const target = platformId || activePlatform;
+      safeWebviewCall(getPlatformWebview(target), (wv) => wv.reload?.());
+    });
+  }, [authenticated, activePlatform]);
+
+  useEffect(() => {
     const el = contentAreaRef.current;
     if (!el) return;
     syncContentBounds();
@@ -379,12 +402,6 @@ export default function App() {
       if (inTerminal) return;
 
       const activeWebview = getPlatformWebview(activePlatform);
-
-      if ((e.metaKey || e.ctrlKey) && e.key === "r") {
-        e.preventDefault();
-        safeWebviewCall(activeWebview, (wv) => wv.reload?.());
-        return;
-      }
 
       if (e.metaKey && e.key === "[") {
         e.preventDefault();

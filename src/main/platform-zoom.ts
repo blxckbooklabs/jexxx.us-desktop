@@ -7,6 +7,10 @@ import {
 } from "../shared/platform-zoom.js";
 import { matchZoomShortcut } from "../shared/platform-zoom-shortcuts.js";
 import { isTerminalInputActive } from "./terminal.js";
+import {
+  registerPlatformGuestForReload,
+  setActivePlatformForReload,
+} from "./platform-reload.js";
 
 let shellWebContents: WebContents | null = null;
 const guestByPlatform = new Map<string, WebContents>();
@@ -44,6 +48,7 @@ function applyZoomToContents(contents: WebContents, zoom: number): void {
 function registerGuest(platformId: string, guest: WebContents): void {
   if (!platformId || guest.isDestroyed()) return;
   guestByPlatform.set(platformId, guest);
+  registerPlatformGuestForReload(platformId, guest);
   applyZoomToContents(guest, getStoredZoom(platformId));
 }
 
@@ -109,6 +114,7 @@ function registerPlatformZoomIpc(): void {
 
   ipcMain.on("platform-zoom:set-active", (_event, platformId: string) => {
     if (!platformId) return;
+    setActivePlatformForReload(platformId);
     applyGuestZoom(platformId);
   });
 

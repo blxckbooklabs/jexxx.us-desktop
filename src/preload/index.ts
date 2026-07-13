@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import { join } from "path";
 import { PLATFORMS } from "../shared/constants";
 
 const api = {
@@ -53,6 +54,8 @@ const api = {
         globalPath: string | null;
         scriptPath: string | null;
         label: string;
+        version: string | null;
+        revision: string | null;
       }>,
     installGlobal: () =>
       ipcRenderer.invoke("terminal:install-global") as Promise<{
@@ -122,8 +125,24 @@ const api = {
     get: () => ipcRenderer.invoke("theme:get"),
     set: (theme: "light" | "dark" | "system") =>
       ipcRenderer.invoke("theme:set", theme),
+    reportFromWeb: (theme: "light" | "dark" | "system") =>
+      ipcRenderer.invoke("theme:report-from-web", theme),
     onChange: (callback: (theme: "light" | "dark" | "system") => void) =>
       ipcRenderer.on("theme:change", (_e, theme) => callback(theme)),
+  },
+
+  webview: {
+    themePreload: join(__dirname, "webview-theme.js"),
+  },
+
+  platformReload: {
+    onShortcut: (callback: (platformId: string) => void) => {
+      const handler = (_e: unknown, platformId: string) => callback(platformId);
+      ipcRenderer.on("platform-reload:shortcut", handler);
+      return () => {
+        ipcRenderer.removeListener("platform-reload:shortcut", handler);
+      };
+    },
   },
 };
 

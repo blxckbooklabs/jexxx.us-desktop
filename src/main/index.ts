@@ -9,6 +9,7 @@ import {
   attachWebviewGuestAutoRegister,
   setShellWebContents,
 } from "./platform-zoom.js";
+import { setPlatformReloadShell } from "./platform-reload.js";
 
 app.whenReady().then(async () => {
   registerIpcHandlers();
@@ -19,6 +20,7 @@ app.whenReady().then(async () => {
   }
   const bindMainWindow = (win: BrowserWindow) => {
     setShellWebContents(win.webContents);
+    setPlatformReloadShell(win.webContents);
     attachWebviewGuestAutoRegister(win.webContents);
     setTerminalWindow(win);
     initUpdater(win);

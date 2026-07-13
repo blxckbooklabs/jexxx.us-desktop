@@ -52,6 +52,8 @@ interface JexxxusApi {
       globalPath: string | null;
       scriptPath: string | null;
       label: string;
+      version: string | null;
+      revision: string | null;
     }>;
     installGlobal: () => Promise<{
       success: boolean;
@@ -84,7 +86,16 @@ interface JexxxusApi {
   theme: {
     get: () => Promise<"light" | "dark" | "system">;
     set: (theme: "light" | "dark" | "system") => Promise<{ success: boolean }>;
+    reportFromWeb: (
+      theme: "light" | "dark" | "system",
+    ) => Promise<{ success: boolean }>;
     onChange: (callback: (theme: "light" | "dark" | "system") => void) => void;
+  };
+  webview: {
+    themePreload: string;
+  };
+  platformReload: {
+    onShortcut: (callback: (platformId: string) => void) => () => void;
   };
 }
 

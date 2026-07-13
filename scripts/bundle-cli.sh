@@ -24,6 +24,10 @@ cd "$CLI_SRC"
 npm ci
 npm run build
 
+CLI_REV="$(git -C "$CLI_SRC" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+CLI_VERSION="$(node -p "require('./package.json').version" 2>/dev/null || echo unknown)"
+echo "→ CLI $CLI_VERSION @ $CLI_REV"
+
 echo "→ Staging bundled CLI to $OUT"
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -35,5 +39,6 @@ fi
 
 cp "$ROOT/scripts/bundled-cli.env" "$OUT/.env"
 chmod 600 "$OUT/.env" 2>/dev/null || true
+echo "$CLI_REV" > "$OUT/CLI_REV"
 
-echo "✓ Bundled CLI ready ($(du -sh "$OUT" | cut -f1))"
+echo "✓ Bundled CLI ready ($(du -sh "$OUT" | cut -f1)) — v$CLI_VERSION @ $CLI_REV"

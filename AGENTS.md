@@ -40,7 +40,7 @@ Owned by the JEXXXUS desktop engineering team.
   (dev). TUI offers **Install JEXXXUS | CLI** (`npm install -g`) when spawn fails
   and no global CLI is detected.
   - **Gotcha:** node-pty's `spawn-helper` binary needs `+x` after `npm install` (fixed in `postinstall`)
-  - **Build:** `npm run bundle:cli` stages sibling `jexxx.us-cli` before packaging
+  - **Build:** `npm run bundle:cli` stages sibling `jexxx.us-cli` before packaging (writes `CLI_REV` with git short SHA). **Dev** prefers sibling `../jexxx.us-cli/dist` over staged `resources/jexxxus-cli` so local CLI edits apply without rebundling.
   - **MAMAbase (embedded CLI):** Public `SUPABASE_URL` + `SUPABASE_ANON_KEY` only
     (`src/shared/kingdom-env.ts` — same anon key as dashboard web bundles; RLS
     scopes data). Injected into the PTY env + `resources/jexxxus-cli/.env`.
@@ -162,7 +162,9 @@ External links open in the default browser (not in-app).
 
 **Per-platform zoom:** Cmd+=, Cmd+-, Cmd+0, Cmd+, and Cmd+. adjust zoom on the **active sidebar platform only** (not the shell). Main process (`platform-zoom.ts`) captures shortcuts on every `webContents` (including `<webview>` guests) and forwards `platform-zoom:shortcut` to the renderer; the renderer updates `localStorage` (`jexxxus-platform-zoom`) and applies `setZoomFactor()` on the `<webview>` tag directly (reliable for all platforms, including post-auth redirects to `blxckbook.jexxx.us` / `nxt.jexxx.us`). Stored zoom is re-applied on every tab switch (`activePlatform` in the apply effect). Guest registration in main is a backup for `set-active` / `sync-map`.
 
-**Theme sync:** Native toggle writes `jexxxus-theme` to every origin in `PLATFORM_ORIGINS` (all `PLATFORMS` + secure + legacy hosts). Renderer injects the kingdom theme script into **every** mounted `<webview>` on toggle, load, and tab activate so Law, Docs, and main platforms stay unanimous.
+**Theme sync:** Bidirectional. Native toggle writes `jexxxus-theme` to every origin in `PLATFORM_ORIGINS` and injects into mounted `<webview>` guests. Web wrappers report changes back via `src/preload/webview-theme.ts` (`ipc-message` → `theme:report-from-web`) plus main-process cookie monitoring; tab activate pulls guest `localStorage` before pushing shell theme so web edits are not stomped.
+
+**Cmd+R reload:** Main process (`platform-reload.ts`) intercepts Cmd/Ctrl+R on shell + guest `webContents`, `preventDefault`s the shell reload, and reloads only the active sidebar platform guest. Active platform persists in `jexxxus-active-platform` localStorage.
 
 ### CLI Terminal
 

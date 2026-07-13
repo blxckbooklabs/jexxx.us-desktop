@@ -2,7 +2,7 @@ import { clipboard, ipcMain, BrowserWindow, app } from "electron";
 import { spawn as ptySpawn } from "node-pty";
 import { execSync } from "node:child_process";
 import { join } from "node:path";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { kingdomCliEnv } from "../shared/kingdom-env.js";
 import { Osc52StreamParser } from "../shared/terminal-osc52.js";
@@ -25,6 +25,8 @@ export interface CliInfo {
   globalPath: string | null;
   scriptPath: string | null;
   label: string;
+  version: string | null;
+  revision: string | null;
 }
 
 function sendToRenderer(channel: string, ...args: unknown[]): boolean {
@@ -146,7 +148,46 @@ interface CliBinary {
   electronAsNode: boolean;
 }
 
+function readCliPackageMeta(
+  scriptPath: string,
+): { version: string | null; revision: string | null } {
+  const cliRoot = join(scriptPath, "..", "..");
+  let version: string | null = null;
+  let revision: string | null = null;
+
+  try {
+    const pkg = JSON.parse(
+      readFileSync(join(cliRoot, "package.json"), "utf8"),
+    ) as { version?: string };
+    version = pkg.version ?? null;
+  } catch {
+    /* ignore */
+  }
+
+  try {
+    revision = readFileSync(join(cliRoot, "CLI_REV"), "utf8").trim() || null;
+  } catch {
+    /* ignore */
+  }
+
+  return { version, revision };
+}
+
 function resolveCliBinary(): CliBinary | null {
+  if (!app.isPackaged) {
+    const devCli = devCliPath();
+    if (existsSync(devCli)) {
+      return {
+        cmd: findNodeBinary(),
+        args: [devCli],
+        label: `dev: ${devCli}`,
+        source: "dev",
+        scriptPath: devCli,
+        electronAsNode: false,
+      };
+    }
+  }
+
   const bundled = bundledCliPath();
   if (existsSync(bundled)) {
     return {
@@ -190,6 +231,9 @@ export function getCliInfo(): CliInfo {
   const resolved = resolveCliBinary();
   const bundledPath = bundledCliPath();
   const globalPath = which("jexxxus");
+  const meta = resolved?.scriptPath
+    ? readCliPackageMeta(resolved.scriptPath)
+    : { version: null, revision: null };
 
   return {
     source: resolved?.source ?? "missing",
@@ -199,6 +243,8 @@ export function getCliInfo(): CliInfo {
     globalPath,
     scriptPath: resolved?.scriptPath ?? null,
     label: resolved?.label ?? "not found",
+    version: meta.version,
+    revision: meta.revision,
   };
 }
 

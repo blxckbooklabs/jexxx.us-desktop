@@ -1,5 +1,6 @@
 import { useRef, useEffect, useState, useCallback } from "react";
-import { applyThemeToWebview, type AppTheme } from "../lib/apply-platform-theme";
+import type { AppTheme } from "../lib/apply-platform-theme";
+import { syncThemeFromWebview } from "../lib/sync-webview-theme";
 import { registerPlatformGuest } from "../lib/apply-platform-zoom";
 import { safeWebviewCall, type WebviewTag } from "../lib/webview";
 
@@ -89,10 +90,19 @@ export default function PlatformView({
       registerPlatformGuest(platformId, webview);
     };
 
+    const handleThemeIpc = (event: Event) => {
+      const ipc = event as Event & { channel?: string; args?: unknown[] };
+      if (ipc.channel !== "jexxxus-theme") return;
+      const theme = ipc.args?.[0];
+      if (theme === "light" || theme === "dark" || theme === "system") {
+        void window.jexxxus.theme.reportFromWeb(theme);
+      }
+    };
+
     const handleDomReady = () => {
       setGuestReady(true);
       applyGuestApis();
-      applyThemeToWebview(webview, appTheme);
+      void syncThemeFromWebview(webview, appTheme);
       registerGuest();
       safeWebviewCall(webview, (wv) => {
         wv.setZoomFactor?.(zoomFactor);
@@ -109,7 +119,7 @@ export default function PlatformView({
       setHasLoaded(true);
       hasLoadedRef.current = true;
       applyGuestApis();
-      applyThemeToWebview(webview, appTheme);
+      void syncThemeFromWebview(webview, appTheme);
       registerGuest();
       safeWebviewCall(webview, (wv) => {
         wv.setZoomFactor?.(zoomFactor);
@@ -149,6 +159,7 @@ export default function PlatformView({
       window.jexxxus.terminal.setActive(false);
     };
 
+    webview.addEventListener("ipc-message", handleThemeIpc);
     webview.addEventListener("dom-ready", handleDomReady);
     webview.addEventListener("did-attach", handleDidAttach);
     webview.addEventListener("did-finish-load", handleFinishLoad);
@@ -160,6 +171,7 @@ export default function PlatformView({
     webview.addEventListener("focus", handleWebviewFocus);
 
     return () => {
+      webview.removeEventListener("ipc-message", handleThemeIpc);
       webview.removeEventListener("dom-ready", handleDomReady);
       webview.removeEventListener("did-attach", handleDidAttach);
       webview.removeEventListener("did-finish-load", handleFinishLoad);
@@ -205,7 +217,7 @@ export default function PlatformView({
       safeWebviewCall(webviewRef.current, (wv) => {
         wv.setZoomFactor?.(zoomFactor);
       });
-      applyThemeToWebview(webviewRef.current, appTheme);
+      void syncThemeFromWebview(webviewRef.current, appTheme);
       webviewRef.current?.focus();
     });
   }, [active, loadEnabled, syncWebviewSize, zoomFactor, appTheme, platformId]);
@@ -266,6 +278,7 @@ export default function PlatformView({
           webviewRef.current = node as WebviewTag | null;
         }}
         src={loadEnabled ? url : "about:blank"}
+        preload={window.jexxxus?.webview?.themePreload}
         partition="persist:default"
         tabIndex={-1}
         allowpopups={"true" as any}

@@ -16,6 +16,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve("src/preload/index.ts"),
+          "webview-theme": resolve("src/preload/webview-theme.ts"),
         },
       },
     },
