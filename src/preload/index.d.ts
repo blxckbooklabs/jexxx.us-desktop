@@ -97,6 +97,9 @@ interface JexxxusApi {
   platformReload: {
     onShortcut: (callback: (platformId: string) => void) => () => void;
   };
+  platformAuth: {
+    onSync: (callback: () => void) => () => void;
+  };
 }
 
 declare global {

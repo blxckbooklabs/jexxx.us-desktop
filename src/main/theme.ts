@@ -6,6 +6,7 @@ type Theme = "light" | "dark" | "system";
 
 let currentTheme: Theme = "system";
 let mainWindow: BrowserWindow | null = null;
+let lastWebThemeAt = 0;
 
 export function setThemeWindow(win: BrowserWindow): void {
   mainWindow = win;
@@ -19,11 +20,39 @@ function isTheme(value: unknown): value is Theme {
   return value === "light" || value === "dark" || value === "system";
 }
 
+function cookieUrl(cookie: Electron.Cookie): string {
+  const host = (cookie.domain ?? "").replace(/^\./, "");
+  const path = cookie.path ?? "/";
+  return `https://${host}${path}`;
+}
+
+async function clearThemeCookies(): Promise<void> {
+  const ses = session.defaultSession;
+  const cookies = await ses.cookies.get({ name: THEME_COOKIE });
+  for (const cookie of cookies) {
+    try {
+      await ses.cookies.remove(cookieUrl(cookie), THEME_COOKIE);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 /** Read the canonical jexxxus-theme cookie from the Electron session */
 async function readThemeCookie(): Promise<Theme | null> {
   try {
-    const ses = session.defaultSession;
-    const cookies = await ses.cookies.get({ name: THEME_COOKIE });
+    for (const origin of PLATFORM_ORIGINS) {
+      const cookies = await session.defaultSession.cookies.get({
+        url: origin,
+        name: THEME_COOKIE,
+      });
+      const match = cookies.find((cookie) => isTheme(cookie.value));
+      if (match) return match.value as Theme;
+    }
+
+    const cookies = await session.defaultSession.cookies.get({
+      name: THEME_COOKIE,
+    });
     const valid = cookies.filter((cookie) => isTheme(cookie.value));
     if (valid.length === 0) return null;
 
@@ -50,6 +79,8 @@ function sendThemeToRenderer(theme: Theme): void {
 async function syncThemeCookies(theme: Theme): Promise<void> {
   try {
     const ses = session.defaultSession;
+    await clearThemeCookies();
+
     const expirationDate = Math.floor(
       (Date.now() + 365 * 24 * 60 * 60 * 1000) / 1000,
     );
@@ -61,7 +92,7 @@ async function syncThemeCookies(theme: Theme): Promise<void> {
         value: theme,
         domain: ".jexxx.us",
         path: "/",
-        secure: true,
+        secure: false,
         httpOnly: false,
         sameSite: "lax",
         expirationDate,
@@ -93,18 +124,12 @@ export async function initThemeMonitoring(win: BrowserWindow): Promise<void> {
 
   session.defaultSession.cookies.on("changed", async (_e, cookie) => {
     if (cookie.name !== THEME_COOKIE) return;
+    if (Date.now() - lastWebThemeAt < 1500) return;
     const theme = await readThemeCookie();
     if (theme) {
       applyTheme(theme);
     }
   });
-
-  setInterval(async () => {
-    const theme = await readThemeCookie();
-    if (theme) {
-      applyTheme(theme);
-    }
-  }, 500);
 }
 
 /** Set the theme from the native app UI and sync to all platform origins */
@@ -114,9 +139,10 @@ export async function setTheme(theme: Theme): Promise<void> {
   await syncThemeCookies(theme);
 }
 
-/** Webview reported a user theme change — sync app + cookies without re-stomping */
+/** Webview reported a user theme change — sync app + cookies */
 export async function applyThemeFromWeb(theme: Theme): Promise<void> {
   if (!isTheme(theme)) return;
+  lastWebThemeAt = Date.now();
   currentTheme = theme;
   sendThemeToRenderer(theme);
   await syncThemeCookies(theme);

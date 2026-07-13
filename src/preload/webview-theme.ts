@@ -6,16 +6,17 @@ function isTheme(value: unknown): value is Theme {
   return value === "light" || value === "dark" || value === "system";
 }
 
+let lastReported: Theme | null = null;
+
 function reportTheme(theme: unknown): void {
   if (!isTheme(theme)) return;
+  lastReported = theme;
   ipcRenderer.sendToHost("jexxxus-theme", theme);
 }
 
 window.addEventListener("jexxxus:themechange", (event) => {
   reportTheme((event as CustomEvent).detail);
 });
-
-let lastReported: Theme | null = null;
 
 function pollLocalTheme(): void {
   try {

@@ -8,6 +8,7 @@ import {
   type PersistedAuthSession,
 } from "./auth-store.js";
 import { clearCliCredentials, syncCliCredentials } from "./cli-credentials-sync.js";
+import { notifyPlatformAuthSync } from "./platform-auth-sync.js";
 
 interface DevicePollResponse {
   status: "pending" | "authorized" | "consumed" | "denied" | "expired" | "not_found";
@@ -156,6 +157,7 @@ async function persistSession(data: PersistedAuthSession): Promise<void> {
   if (cachedSession.refreshToken) {
     syncCliCredentials(cachedSession);
   }
+  notifyPlatformAuthSync();
 }
 
 async function refreshAccessToken(refreshToken: string): Promise<PersistedAuthSession> {
@@ -312,5 +314,6 @@ ipcMain.handle("auth:logout", async () => {
       }
     }
   } catch { /* ignore */ }
+  notifyPlatformAuthSync();
   return { success: true };
 });

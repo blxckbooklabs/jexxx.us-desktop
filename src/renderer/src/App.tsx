@@ -15,6 +15,8 @@ import {
   getPlatformWebview,
 } from "./lib/apply-platform-zoom";
 import { applyThemeToAllWebviews } from "./lib/apply-platform-theme";
+import { readThemeFromWebview } from "./lib/poll-webview-theme";
+import { reloadAllPlatforms } from "./lib/reload-all-platforms";
 import { safeWebviewCall } from "./lib/webview";
 
 import {
@@ -89,6 +91,10 @@ export default function App() {
   const dockPreviewRafRef = useRef<number | null>(null);
   const platformAreaRef = useRef<HTMLDivElement>(null);
   const contentAreaRef = useRef<HTMLDivElement>(null);
+  const themeRef = useRef<Theme>(theme);
+  const webviewPreload = window.jexxxus.webview.themePreload;
+
+  themeRef.current = theme;
 
   const handleZoomAction = useCallback(
     (action: "in" | "out" | "reset") => {
@@ -282,6 +288,42 @@ export default function App() {
       safeWebviewCall(getPlatformWebview(target), (wv) => wv.reload?.());
     });
   }, [authenticated, activePlatform]);
+
+  const reloadAllWebviews = useCallback(() => {
+    reloadAllPlatforms(RENDERER_PLATFORMS);
+  }, []);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    const onSync = window.jexxxus?.platformAuth?.onSync;
+    if (!onSync) return;
+    return onSync(reloadAllWebviews);
+  }, [authenticated, reloadAllWebviews]);
+
+  useEffect(() => {
+    if (!authenticated || !webviewsReady) return;
+    reloadAllWebviews();
+  }, [authenticated, webviewsReady, reloadAllWebviews]);
+
+  useEffect(() => {
+    if (!authenticated || !webviewsReady) return;
+
+    const pollActiveWebviewTheme = async () => {
+      const webTheme = await readThemeFromWebview(
+        getPlatformWebview(activePlatform),
+      );
+      if (webTheme && webTheme !== themeRef.current) {
+        await window.jexxxus.theme.reportFromWeb(webTheme);
+      }
+    };
+
+    void pollActiveWebviewTheme();
+    const interval = window.setInterval(() => {
+      void pollActiveWebviewTheme();
+    }, 400);
+
+    return () => clearInterval(interval);
+  }, [authenticated, webviewsReady, activePlatform]);
 
   useEffect(() => {
     const el = contentAreaRef.current;
@@ -528,6 +570,7 @@ export default function App() {
             zoomFactor={getZoom(p.id)}
             loadEnabled={webviewsReady}
             appTheme={theme}
+            webviewPreload={webviewPreload}
           />
         ))}
       </div>

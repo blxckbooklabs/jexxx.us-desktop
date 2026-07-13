@@ -10,6 +10,10 @@ import {
   setShellWebContents,
 } from "./platform-zoom.js";
 import { setPlatformReloadShell } from "./platform-reload.js";
+import {
+  initPlatformAuthSync,
+  setPlatformAuthSyncWindow,
+} from "./platform-auth-sync.js";
 
 app.whenReady().then(async () => {
   registerIpcHandlers();
@@ -21,9 +25,11 @@ app.whenReady().then(async () => {
   const bindMainWindow = (win: BrowserWindow) => {
     setShellWebContents(win.webContents);
     setPlatformReloadShell(win.webContents);
+    setPlatformAuthSyncWindow(win);
     attachWebviewGuestAutoRegister(win.webContents);
     setTerminalWindow(win);
     initUpdater(win);
+    void initPlatformAuthSync(win);
     initThemeMonitoring(win);
     win.on("closed", () => {
       clearTerminalWindow();

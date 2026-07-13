@@ -11,6 +11,7 @@ interface PlatformViewProps {
   zoomFactor: number;
   loadEnabled: boolean;
   appTheme: AppTheme;
+  webviewPreload: string;
 }
 
 const VIEWPORT_FIX_CSS = `
@@ -39,6 +40,7 @@ export default function PlatformView({
   zoomFactor,
   loadEnabled,
   appTheme,
+  webviewPreload,
 }: PlatformViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const webviewRef = useRef<WebviewTag | null>(null);
@@ -278,7 +280,7 @@ export default function PlatformView({
           webviewRef.current = node as WebviewTag | null;
         }}
         src={loadEnabled ? url : "about:blank"}
-        preload={window.jexxxus?.webview?.themePreload}
+        preload={webviewPreload}
         partition="persist:default"
         tabIndex={-1}
         allowpopups={"true" as any}

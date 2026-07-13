@@ -144,6 +144,16 @@ const api = {
       };
     },
   },
+
+  platformAuth: {
+    onSync: (callback: () => void) => {
+      const handler = () => callback();
+      ipcRenderer.on("platform-auth:sync", handler);
+      return () => {
+        ipcRenderer.removeListener("platform-auth:sync", handler);
+      };
+    },
+  },
 };
 
 export type JexxxusApi = typeof api;
