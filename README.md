@@ -27,14 +27,14 @@ between websites — everything is one click away.
 | | Platform | What it is |
 |---|---|---|
 | 📓 | **BLXCKBOOK** | Private vault — contacts, journals, timeline |
-| 💬 | **BLXCKCHAT** | AI agent chat terminal |
 | 📊 | **NXT.spread** | Memory synthesis dashboard |
+| 💬 | **BLXCKCHAT** | AI agent chat terminal |
 | 📺 | **JEXXXUS \| TV** | Biblio-erotic video streaming |
-| 🎵 | **JEXXXUS \| Music** | Kingdom music platform |
 | ✒️ | **VEIL** | Public written erotica |
-| ⚖️ | **JEXXXUS \| Law** | Terms, privacy, refunds, DMCA |
-| 📚 | **JEXXXUS \| Docs** | Kingdom documentation |
+| 🎵 | **JEXXXUS \| Music** | Kingdom music platform |
 | `>_` | **JEXXXUS \| CLI** | Built-in terminal running the full CLI |
+| 📚 | **JEXXXUS \| Docs** | Kingdom documentation |
+| ⚖️ | **JEXXXUS \| Law** | Terms, privacy, refunds, DMCA |
 
 ## Features
 
