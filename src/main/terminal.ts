@@ -4,6 +4,7 @@ import { execSync } from "node:child_process";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { kingdomCliEnv } from "../shared/kingdom-env.js";
 
 let ptyProcess: ReturnType<typeof ptySpawn> | null = null;
 let mainWindow: BrowserWindow | null = null;
@@ -201,6 +202,7 @@ export function getCliInfo(): CliInfo {
 function ptyEnv(electronAsNode: boolean): Record<string, string> {
   const env: Record<string, string> = {
     ...process.env,
+    ...kingdomCliEnv(),
     PATH: getExpandedPath(),
     FORCE_COLOR: "1",
     TERM: "xterm-256color",

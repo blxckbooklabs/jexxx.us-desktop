@@ -2,6 +2,9 @@ interface JexxxusApi {
   shell: {
     openExternal: (url: string) => Promise<{ success: boolean; error?: string }>;
   };
+  clipboard: {
+    writeText: (text: string) => Promise<{ success: boolean; error?: string }>;
+  };
   updater: {
     getStatus: () => Promise<{
       status: string;

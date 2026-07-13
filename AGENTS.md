@@ -41,6 +41,13 @@ Owned by the JEXXXUS desktop engineering team.
   and no global CLI is detected.
   - **Gotcha:** node-pty's `spawn-helper` binary needs `+x` after `npm install` (fixed in `postinstall`)
   - **Build:** `npm run bundle:cli` stages sibling `jexxx.us-cli` before packaging
+  - **MAMAbase (embedded CLI):** Public `SUPABASE_URL` + `SUPABASE_ANON_KEY` only
+    (`src/shared/kingdom-env.ts` — same anon key as dashboard web bundles; RLS
+    scopes data). Injected into the PTY env + `resources/jexxxus-cli/.env`.
+    Never bundle `SUPABASE_KEY` (service role). Desktop auth mirrors Clerk tokens
+    to `~/.jexxxus/credentials.json` for `loadCredentials()` in the CLI.
+  - **Clipboard:** BLXCKCHAT TUI copy uses OSC 52 in embedded mode; renderer
+    `terminal-osc52.ts` decodes sequences and writes via `clipboard:write-text`.
 
 ### Process Structure
 

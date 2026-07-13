@@ -33,4 +33,7 @@ if [[ -d patches ]]; then
   cp -R patches "$OUT/"
 fi
 
+cp "$ROOT/scripts/bundled-cli.env" "$OUT/.env"
+chmod 600 "$OUT/.env" 2>/dev/null || true
+
 echo "✓ Bundled CLI ready ($(du -sh "$OUT" | cut -f1))"

@@ -7,6 +7,14 @@ const api = {
       ipcRenderer.invoke("shell:open-external", url),
   },
 
+  clipboard: {
+    writeText: (text: string) =>
+      ipcRenderer.invoke("clipboard:write-text", text) as Promise<{
+        success: boolean;
+        error?: string;
+      }>,
+  },
+
   // Auto-updater
   updater: {
     getStatus: () => ipcRenderer.invoke("updater:get-status"),

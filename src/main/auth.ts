@@ -7,6 +7,7 @@ import {
   savePersistedSession,
   type PersistedAuthSession,
 } from "./auth-store.js";
+import { clearCliCredentials, syncCliCredentials } from "./cli-credentials-sync.js";
 
 interface DevicePollResponse {
   status: "pending" | "authorized" | "consumed" | "denied" | "expired" | "not_found";
@@ -146,11 +147,15 @@ function toCachedSession(data: PersistedAuthSession): AuthSession {
 
 async function persistSession(data: PersistedAuthSession): Promise<void> {
   cachedSession = toCachedSession(data);
-  await savePersistedSession({
+  const stored = {
     ...data,
     refreshedAt: data.refreshedAt ?? new Date().toISOString(),
-  });
+  };
+  await savePersistedSession(stored);
   await injectClerkCookies(data.token, data.expiresAt);
+  if (cachedSession.refreshToken) {
+    syncCliCredentials(cachedSession);
+  }
 }
 
 async function refreshAccessToken(refreshToken: string): Promise<PersistedAuthSession> {
@@ -295,6 +300,7 @@ ipcMain.handle("auth:get-session", () => cachedSession);
 ipcMain.handle("auth:logout", async () => {
   cachedSession = null;
   activeFlow = null;
+  clearCliCredentials();
   await clearPersistedSession();
   try {
     const ses = session.defaultSession;
