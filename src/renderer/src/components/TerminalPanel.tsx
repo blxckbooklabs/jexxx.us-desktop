@@ -378,11 +378,13 @@ export default function TerminalPanel({
       style={{ background: "var(--bg-primary)" }}
     >
       <div
-        {...headerDragProps}
-        className="relative z-20 flex shrink-0 touch-none cursor-grab select-none items-center justify-between border-b px-3 py-2 active:cursor-grabbing"
+        className="relative z-20 flex shrink-0 items-center justify-between border-b"
         style={{ borderColor: "var(--border-color)" }}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div
+          {...headerDragProps}
+          className="flex min-w-0 flex-1 touch-none cursor-grab select-none items-center gap-2 px-3 py-2 active:cursor-grabbing"
+        >
           <span
             className="shrink-0 font-extended text-xs"
             style={{ color: "var(--text-muted)" }}
@@ -404,7 +406,10 @@ export default function TerminalPanel({
             {cliInfo?.globalPath ? ` · ${cliInfo.globalPath}` : ""}
           </span>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div
+          data-no-terminal-drag
+          className="flex shrink-0 items-center gap-2 px-3 py-2"
+        >
           {showInstallOffer && !cliInfo?.globalInstalled && (
             <button
               type="button"
@@ -422,7 +427,6 @@ export default function TerminalPanel({
               background: "var(--bg-surface)",
               borderColor: "var(--border-color)",
             }}
-            onMouseDown={(e) => e.stopPropagation()}
           >
             {DOCK_OPTIONS.map((opt) => {
               const selected = dock === opt.id;
@@ -432,6 +436,7 @@ export default function TerminalPanel({
                   type="button"
                   title={opt.title}
                   aria-pressed={selected}
+                  onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => onDockChange(opt.id)}
                   className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-all ${
                     selected
@@ -447,6 +452,7 @@ export default function TerminalPanel({
           {!running && (
             <button
               type="button"
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={() => void handleRestart()}
               className="cursor-pointer text-xs text-jexxxus-pink hover:underline"
             >

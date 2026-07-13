@@ -42,7 +42,11 @@ export function useTerminalLayoutInteraction({
 
   const resizingPointerRef = useRef<number | null>(null);
   const dockPointerRef = useRef<number | null>(null);
+  const dockDragActiveRef = useRef(false);
+  const dockDragStartRef = useRef({ x: 0, y: 0 });
   const dockDragPosRef = useRef({ x: 0, y: 0 });
+
+  const DRAG_THRESHOLD_PX = 6;
 
   const [dockPreview, setDockPreview] = useState<TerminalDock | null>(null);
   const [isDockDragging, setIsDockDragging] = useState(false);
@@ -60,29 +64,40 @@ export function useTerminalLayoutInteraction({
     clearChromeLock();
   }, [clearChromeLock]);
 
+  const cancelDockPointer = useCallback(() => {
+    dockPointerRef.current = null;
+    dockDragActiveRef.current = false;
+    setIsDockDragging(false);
+    setDockPreview(null);
+    clearChromeLock();
+  }, [clearChromeLock]);
+
   const endDockDrag = useCallback(
     (clientX: number, clientY: number) => {
       if (dockPointerRef.current === null) return;
+
+      const wasDragging = dockDragActiveRef.current;
       dockPointerRef.current = null;
+      dockDragActiveRef.current = false;
+      setIsDockDragging(false);
+      setDockPreview(null);
+      clearChromeLock();
+
+      if (!wasDragging) return;
+
       const bounds = contentBoundsRef.current;
       const next = nearestDock(clientX, clientY, bounds);
       if (next !== terminalDockRef.current) {
         setTerminalDock(next);
       }
-      setIsDockDragging(false);
-      setDockPreview(null);
-      clearChromeLock();
     },
     [clearChromeLock, contentBoundsRef, setTerminalDock],
   );
 
   const releaseAll = useCallback(() => {
     endResize();
-    dockPointerRef.current = null;
-    setIsDockDragging(false);
-    setDockPreview(null);
-    clearChromeLock();
-  }, [clearChromeLock, endResize]);
+    cancelDockPointer();
+  }, [cancelDockPointer, endResize]);
 
   useEffect(() => {
     const onBlur = () => releaseAll();
@@ -154,18 +169,30 @@ export function useTerminalLayoutInteraction({
   const headerDragProps = {
     onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0 || resizingPointerRef.current !== null) return;
+      if ((e.target as HTMLElement).closest("[data-no-terminal-drag]")) return;
       e.preventDefault();
       e.stopPropagation();
-      e.currentTarget.setPointerCapture(e.pointerId);
       dockPointerRef.current = e.pointerId;
+      dockDragActiveRef.current = false;
+      dockDragStartRef.current = { x: e.clientX, y: e.clientY };
       dockDragPosRef.current = { x: e.clientX, y: e.clientY };
-      setIsDockDragging(true);
-      setDockPreview(terminalDockRef.current);
-      document.body.style.userSelect = "none";
-      document.body.style.cursor = "grabbing";
     },
     onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
       if (dockPointerRef.current !== e.pointerId) return;
+
+      if (!dockDragActiveRef.current) {
+        const dx = e.clientX - dockDragStartRef.current.x;
+        const dy = e.clientY - dockDragStartRef.current.y;
+        if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+
+        dockDragActiveRef.current = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setIsDockDragging(true);
+        setDockPreview(terminalDockRef.current);
+        document.body.style.userSelect = "none";
+        document.body.style.cursor = "grabbing";
+      }
+
       e.preventDefault();
       dockDragPosRef.current = { x: e.clientX, y: e.clientY };
       const bounds = contentBoundsRef.current;
