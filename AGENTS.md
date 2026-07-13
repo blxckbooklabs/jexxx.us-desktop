@@ -98,6 +98,7 @@ src/
 - Publishing: push `v*` tag → GitHub Actions (`.github/workflows/release.yml`)
   builds macOS DMG/PKG, Windows EXE, Linux AppImage/deb for x64 + ARM64 →
   publishes GitHub Release → users auto-update via electron-updater
+- **Release title:** `JEXXXUS | Desktop v0.x.x` (pipe separator; tag remains `v0.x.x`)
 
 ### Pre-auth branding
 

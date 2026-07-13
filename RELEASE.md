@@ -1,4 +1,10 @@
-# Releasing JEXXXUS Desktop
+# Releasing JEXXXUS | Desktop
+
+## Release naming
+
+GitHub Release **titles** use the pipe form: `JEXXXUS | Desktop v0.x.x` (e.g.
+`JEXXXUS | Desktop v0.2.7`). Release notes files use the same heading:
+`## JEXXXUS | Desktop v0.x.x`. Tags stay `v0.x.x` (no pipe).
 
 ## Version bump
 
@@ -52,7 +58,7 @@ chmod +x scripts/generate-icons.sh
 
 ```bash
 gh release create v0.2.0 dist/JEXXXUS-* dist/latest*.yml dist/*.blockmap \
-  --title "JEXXXUS Desktop v0.2.0" \
+  --title "JEXXXUS | Desktop v0.2.0" \
   --notes-file .github/release-notes/v0.2.0.md
 ```
 

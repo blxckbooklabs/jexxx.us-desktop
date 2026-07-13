@@ -1,4 +1,8 @@
-# JEXXXUS | Desktop
+<p align="center">
+  <img src="src/renderer/src/assets/wing6_orb.png" alt="wing6 orb" width="112" />
+</p>
+
+<h1 align="center">JEXXXUS | Desktop</h1>
 
 <p align="center">
   <strong>Your life, your vault; your memories, secured.</strong>
