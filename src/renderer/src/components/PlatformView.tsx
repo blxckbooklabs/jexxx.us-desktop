@@ -138,15 +138,18 @@ export default function PlatformView({
         errorDescription?: string;
         errorCode?: number;
       };
-      if (event?.isMainFrame) {
-        console.error(
-          `[PlatformView] Failed to load ${url}:`,
-          event.errorCode,
-          event.errorDescription,
-        );
-        setLoading(false);
-        setError(event.errorDescription ?? "Failed to load");
-      }
+      if (!event?.isMainFrame) return;
+
+      // Reload/navigation cancels the prior request — not a real failure.
+      if (event.errorCode === -3 || event.errorCode === -2) return;
+
+      console.error(
+        `[PlatformView] Failed to load ${url}:`,
+        event.errorCode,
+        event.errorDescription,
+      );
+      setLoading(false);
+      setError(event.errorDescription ?? "Failed to load");
     };
 
     const handleDidStartLoading = () => {

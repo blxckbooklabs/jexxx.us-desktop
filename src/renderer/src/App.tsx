@@ -92,9 +92,11 @@ export default function App() {
   const platformAreaRef = useRef<HTMLDivElement>(null);
   const contentAreaRef = useRef<HTMLDivElement>(null);
   const themeRef = useRef<Theme>(theme);
+  const webviewsReadyRef = useRef(false);
   const webviewPreload = window.jexxxus.webview.themePreload;
 
   themeRef.current = theme;
+  webviewsReadyRef.current = webviewsReady;
 
   const handleZoomAction = useCallback(
     (action: "in" | "out" | "reset") => {
@@ -297,13 +299,12 @@ export default function App() {
     if (!authenticated) return;
     const onSync = window.jexxxus?.platformAuth?.onSync;
     if (!onSync) return;
-    return onSync(reloadAllWebviews);
+    return onSync(() => {
+      if (webviewsReadyRef.current) {
+        reloadAllWebviews();
+      }
+    });
   }, [authenticated, reloadAllWebviews]);
-
-  useEffect(() => {
-    if (!authenticated || !webviewsReady) return;
-    reloadAllWebviews();
-  }, [authenticated, webviewsReady, reloadAllWebviews]);
 
   useEffect(() => {
     if (!authenticated || !webviewsReady) return;

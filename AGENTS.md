@@ -164,7 +164,7 @@ External links open in the default browser (not in-app).
 
 **Theme sync:** Bidirectional. Native toggle writes `jexxxus-theme` to every origin in `PLATFORM_ORIGINS` and injects into mounted `<webview>` guests. Web wrappers report changes via `webview-theme` preload (`ipc-message` → `theme:report-from-web`), renderer polls active guest `localStorage` every 400ms, and main watches cookie changes (no interval poll — stale secure cookies previously reverted web edits). Tab activate pulls guest theme before pushing shell theme.
 
-**Auth sync across webviews:** Main `platform-auth-sync.ts` watches Clerk cookies (`__session`, `__clerk_db_jwt`, `__client`, …) on `.jexxx.us`. Any login/logout in one wrapper (or app device auth / account logout) debounces 600ms then emits `platform-auth:sync`; renderer reloads all platform webviews so shared `persist:default` session cookies apply everywhere.
+**Auth sync across webviews:** Main `platform-auth-sync.ts` watches `__session` / `__clerk_db_jwt` **presence** (not token value churn) on `.jexxx.us`. Login/logout transitions debounce 800ms → `platform-auth:sync` → renderer reloads all webviews when mounted. Do not reload on `webviewsReady` mount (caused BLXCKCHAT reload storms). Ignore webview `did-fail-load` `-3` (ERR_ABORTED) during reload.
 
 **Cmd+R reload:** Main process (`platform-reload.ts`) intercepts Cmd/Ctrl+R on shell + guest `webContents`, `preventDefault`s the shell reload, and reloads only the active sidebar platform guest. Active platform persists in `jexxxus-active-platform` localStorage.
 

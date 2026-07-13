@@ -1,14 +1,9 @@
 import { session, type BrowserWindow } from "electron";
 
-const CLERK_AUTH_COOKIE_NAMES = [
-  "__session",
-  "__clerk_db_jwt",
-  "__client",
-  "client-uat",
-] as const;
+const SESSION_COOKIE_NAMES = ["__session", "__clerk_db_jwt"] as const;
 
 let shellWindow: BrowserWindow | null = null;
-let lastAuthSignature = "";
+let lastAuthenticated: boolean | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let initialized = false;
 
@@ -28,30 +23,35 @@ function scheduleAuthSync(): void {
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
     sendAuthSync();
-  }, 600);
+  }, 800);
 }
 
-function buildAuthSignature(
-  cookies: Electron.Cookie[],
-): string {
-  const relevant = cookies
-    .filter((cookie) =>
-      (CLERK_AUTH_COOKIE_NAMES as readonly string[]).includes(cookie.name),
-    )
-    .map((cookie) => `${cookie.name}=${cookie.value}`)
-    .sort();
-  return relevant.join("|");
+function sessionIsAuthenticated(cookies: Electron.Cookie[]): boolean {
+  return cookies.some(
+    (cookie) =>
+      (SESSION_COOKIE_NAMES as readonly string[]).includes(cookie.name) &&
+      Boolean(cookie.value && cookie.value.length > 20),
+  );
 }
 
-async function refreshAuthSignature(): Promise<void> {
+async function refreshAuthState(triggerSync: boolean): Promise<void> {
   try {
     const cookies = await session.defaultSession.cookies.get({
       domain: ".jexxx.us",
     });
-    const next = buildAuthSignature(cookies);
-    if (next === lastAuthSignature) return;
-    lastAuthSignature = next;
-    scheduleAuthSync();
+    const authed = sessionIsAuthenticated(cookies);
+
+    if (lastAuthenticated === null) {
+      lastAuthenticated = authed;
+      return;
+    }
+
+    if (authed === lastAuthenticated) return;
+    lastAuthenticated = authed;
+
+    if (triggerSync) {
+      scheduleAuthSync();
+    }
   } catch {
     /* ignore */
   }
@@ -69,22 +69,24 @@ export function setPlatformAuthSyncWindow(win: BrowserWindow): void {
 export async function initPlatformAuthSync(win: BrowserWindow): Promise<void> {
   shellWindow = win;
   if (initialized) {
-    await refreshAuthSignature();
+    await refreshAuthState(false);
     return;
   }
   initialized = true;
 
-  const cookies = await session.defaultSession.cookies.get({
-    domain: ".jexxx.us",
-  });
-  lastAuthSignature = buildAuthSignature(cookies);
+  await refreshAuthState(false);
 
-  session.defaultSession.cookies.on("changed", (_event, cookie) => {
-    if (
-      !(CLERK_AUTH_COOKIE_NAMES as readonly string[]).includes(cookie.name)
-    ) {
-      return;
-    }
-    void refreshAuthSignature();
-  });
+  session.defaultSession.cookies.on(
+    "changed",
+    (_event, cookie, _cause, removed) => {
+      if (cookie.name !== "__session" && cookie.name !== "__clerk_db_jwt") {
+        return;
+      }
+      if (removed) {
+        void refreshAuthState(true);
+        return;
+      }
+      void refreshAuthState(true);
+    },
+  );
 }

@@ -415,25 +415,32 @@ export default function TerminalPanel({
             </button>
           )}
           <div
-            className="flex items-center gap-0.5 rounded-full p-0.5"
-            style={{ background: "var(--bg-inset)" }}
+            className="flex items-center gap-1 rounded-full border p-1"
+            style={{
+              background: "var(--bg-surface)",
+              borderColor: "var(--border-color)",
+            }}
             onMouseDown={(e) => e.stopPropagation()}
           >
-            {DOCK_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                title={opt.title}
-                onClick={() => onDockChange(opt.id)}
-                className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors ${
-                  dock === opt.id
-                    ? "bg-jexxxus-pink/25 text-jexxxus-pink"
-                    : "text-white/40 hover:text-white/70"
-                }`}
-              >
-                {DockArrow[opt.id]}
-              </button>
-            ))}
+            {DOCK_OPTIONS.map((opt) => {
+              const selected = dock === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  title={opt.title}
+                  aria-pressed={selected}
+                  onClick={() => onDockChange(opt.id)}
+                  className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-all ${
+                    selected
+                      ? "bg-jexxxus-pink text-white shadow-md shadow-jexxxus-pink/35"
+                      : "border border-white/25 bg-white/10 text-white/80 hover:border-white/40 hover:bg-white/15 hover:text-white"
+                  }`}
+                >
+                  {DockArrow[opt.id]}
+                </button>
+              );
+            })}
           </div>
           {!running && (
             <button
