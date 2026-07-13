@@ -291,11 +291,10 @@ export default function App() {
     if (!authenticated) return;
     const onReload = window.jexxxus?.platformReload?.onShortcut;
     if (!onReload) return;
-    return onReload((platformId) => {
-      const target = platformId || activePlatform;
-      safeWebviewCall(getPlatformWebview(target), (wv) => wv.reload?.());
+    return onReload(() => {
+      reloadAllPlatforms(RENDERER_PLATFORMS);
     });
-  }, [authenticated, activePlatform]);
+  }, [authenticated]);
 
   const reloadAllWebviews = useCallback(() => {
     reloadAllPlatforms(RENDERER_PLATFORMS);

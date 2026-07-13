@@ -166,7 +166,7 @@ External links open in the default browser (not in-app).
 
 **Auth sync across webviews:** Main `platform-auth-sync.ts` watches a debounced **session fingerprint** (canonical `__session` / `__clerk_db_jwt` prefix + length; not volatile `__client`) on `.jexxx.us`. Cookie-driven sync has 5s startup grace + 4s cooldown to avoid reload storms when all webviews mount. App login/logout calls `notifyPlatformAuthSync` (forced). Debounced 800ms → `platform-auth:sync` → renderer reloads all **loaded** webviews. Stagger webview `src`: active platform first, remaining platforms after 2.5s. Ignore webview `did-fail-load` `-3` (ERR_ABORTED) during reload.
 
-**Cmd+R reload:** Main process (`platform-reload.ts`) intercepts Cmd/Ctrl+R on shell + guest `webContents`, `preventDefault`s the shell reload, and reloads only the active sidebar platform guest. Active platform persists in `jexxxus-active-platform` localStorage.
+**Cmd+R reload:** Main process (`platform-reload.ts`) intercepts Cmd/Ctrl+R on shell + guest `webContents`, `preventDefault`s the shell reload, and reloads **every** mounted platform guest at once. Renderer fallback (`reload-all-platforms`) covers staggered guests not yet registered in main. Active tab does not change (`jexxxus-active-platform` localStorage).
 
 ### CLI Terminal
 

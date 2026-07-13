@@ -2,15 +2,15 @@ import { app, type WebContents } from "electron";
 import { isTerminalInputActive } from "./terminal.js";
 
 let shellWebContents: WebContents | null = null;
-let activePlatformId: string | null = null;
 const guestByPlatform = new Map<string, WebContents>();
 
 export function setPlatformReloadShell(contents: WebContents | null): void {
   shellWebContents = contents;
 }
 
-export function setActivePlatformForReload(platformId: string): void {
-  activePlatformId = platformId || null;
+/** Kept for zoom routing; reload shortcut no longer scopes to active platform. */
+export function setActivePlatformForReload(_platformId: string): void {
+  /* no-op — Cmd/Ctrl+R reloads every platform guest */
 }
 
 export function registerPlatformGuestForReload(
@@ -26,26 +26,22 @@ export function registerPlatformGuestForReload(
   });
 }
 
-function sendReloadFallback(platformId: string): void {
+function sendReloadAllFallback(): void {
   if (!shellWebContents || shellWebContents.isDestroyed()) return;
-  shellWebContents.send("platform-reload:shortcut", platformId);
+  shellWebContents.send("platform-reload:shortcut", "all");
 }
 
-function reloadActiveGuest(): void {
-  const platformId = activePlatformId;
-  if (!platformId) return;
-
-  const guest = guestByPlatform.get(platformId);
-  if (guest && !guest.isDestroyed()) {
+function reloadAllGuests(): void {
+  for (const guest of guestByPlatform.values()) {
+    if (guest.isDestroyed()) continue;
     try {
       guest.reload();
-      return;
     } catch {
       /* fall through to renderer */
     }
   }
 
-  sendReloadFallback(platformId);
+  sendReloadAllFallback();
 }
 
 function isReloadShortcut(input: {
@@ -68,7 +64,7 @@ function registerPlatformReloadShortcutCapture(): void {
       if (!isReloadShortcut(input)) return;
 
       event.preventDefault();
-      reloadActiveGuest();
+      reloadAllGuests();
     });
   });
 }

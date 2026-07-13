@@ -83,8 +83,8 @@ storms).
 
 ### ↻ Scoped Reload
 
-**Cmd+R** reloads only the **active** sidebar platform — not the whole app and
-not BLXCKBOOK by default. Your selected tab is remembered across reloads.
+**Cmd+R** reloads **all** platform webviews at once — the shell stays open and
+your selected sidebar tab does not change.
 
 ### 🪟 Native Window Controls
 
