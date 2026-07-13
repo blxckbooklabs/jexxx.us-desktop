@@ -1,6 +1,6 @@
 {
   "name": "jexxxus-desktop",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "packageManager": "npm@10.9.8",
   "description": "JEXXXUS — native desktop app for the entire ecosystem",
   "main": "./out/main/index.js",

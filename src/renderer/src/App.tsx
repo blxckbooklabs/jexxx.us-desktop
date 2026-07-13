@@ -75,6 +75,7 @@ export default function App() {
   const [authenticated, setAuthenticated] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [webviewsReady, setWebviewsReady] = useState(false);
+  const [secondaryWebviewsReady, setSecondaryWebviewsReady] = useState(false);
   const [theme, setTheme] = useState<Theme>("system");
   const contentBoundsRef = useRef<ContentBounds>({
     left: 0,
@@ -181,6 +182,7 @@ export default function App() {
   useEffect(() => {
     if (!authenticated) {
       setWebviewsReady(false);
+      setSecondaryWebviewsReady(false);
       return;
     }
 
@@ -198,6 +200,19 @@ export default function App() {
       clearTimeout(timer);
     };
   }, [authenticated]);
+
+  useEffect(() => {
+    if (!webviewsReady) {
+      setSecondaryWebviewsReady(false);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setSecondaryWebviewsReady(true);
+    }, 2500);
+
+    return () => clearTimeout(timer);
+  }, [webviewsReady]);
 
   const clampTerminalSize = useCallback((value: number) => {
     return Math.max(TERMINAL_SIZE_MIN, Math.min(TERMINAL_SIZE_MAX, value));
@@ -473,7 +488,10 @@ export default function App() {
             active={p.id === activePlatform}
             platformId={p.id}
             zoomFactor={getZoom(p.id)}
-            loadEnabled={webviewsReady}
+            loadEnabled={
+              webviewsReady &&
+              (p.id === activePlatform || secondaryWebviewsReady)
+            }
             appTheme={theme}
             webviewPreload={webviewPreload}
           />

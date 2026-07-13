@@ -8,6 +8,12 @@ function buildThemeInjectScript(theme: AppTheme): string {
   return `(function(){try{var t=${JSON.stringify(theme)};if(t!=="light"&&t!=="dark"&&t!=="system")return;localStorage.setItem("jexxxus-theme",t);document.cookie="jexxxus-theme="+encodeURIComponent(t)+"; path=/; max-age=31536000; SameSite=Lax; domain=.jexxx.us";var resolved=t==="dark"||(t==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.remove("light","dark");document.documentElement.classList.add(resolved?"dark":"light");document.documentElement.style.colorScheme=resolved?"dark":"light";}catch(e){}})();`;
 }
 
+export function clearThemePushCache(
+  webview: WebviewTag | null | undefined,
+): void {
+  if (webview) lastPushedByWebview.delete(webview);
+}
+
 export function applyThemeToWebview(
   webview: WebviewTag | null | undefined,
   theme: AppTheme,
