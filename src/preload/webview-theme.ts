@@ -10,6 +10,7 @@ let lastReported: Theme | null = null;
 
 function reportTheme(theme: unknown): void {
   if (!isTheme(theme)) return;
+  if (theme === lastReported) return;
   lastReported = theme;
   ipcRenderer.sendToHost("jexxxus-theme", theme);
 }
@@ -17,19 +18,6 @@ function reportTheme(theme: unknown): void {
 window.addEventListener("jexxxus:themechange", (event) => {
   reportTheme((event as CustomEvent).detail);
 });
-
-function pollLocalTheme(): void {
-  try {
-    const stored = localStorage.getItem("jexxxus-theme");
-    if (!isTheme(stored) || stored === lastReported) return;
-    lastReported = stored;
-    ipcRenderer.sendToHost("jexxxus-theme", stored);
-  } catch {
-    /* guest storage unavailable */
-  }
-}
-
-window.setInterval(pollLocalTheme, 300);
 
 try {
   const channel = new BroadcastChannel("jexxxus-theme");
@@ -39,5 +27,3 @@ try {
 } catch {
   /* BroadcastChannel unavailable */
 }
-
-pollLocalTheme();

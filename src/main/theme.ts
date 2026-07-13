@@ -7,6 +7,7 @@ type Theme = "light" | "dark" | "system";
 let currentTheme: Theme = "system";
 let mainWindow: BrowserWindow | null = null;
 let lastWebThemeAt = 0;
+let lastAppThemeWriteAt = 0;
 
 export function setThemeWindow(win: BrowserWindow): void {
   mainWindow = win;
@@ -18,24 +19,6 @@ export function getCurrentTheme(): Theme {
 
 function isTheme(value: unknown): value is Theme {
   return value === "light" || value === "dark" || value === "system";
-}
-
-function cookieUrl(cookie: Electron.Cookie): string {
-  const host = (cookie.domain ?? "").replace(/^\./, "");
-  const path = cookie.path ?? "/";
-  return `https://${host}${path}`;
-}
-
-async function clearThemeCookies(): Promise<void> {
-  const ses = session.defaultSession;
-  const cookies = await ses.cookies.get({ name: THEME_COOKIE });
-  for (const cookie of cookies) {
-    try {
-      await ses.cookies.remove(cookieUrl(cookie), THEME_COOKIE);
-    } catch {
-      /* ignore */
-    }
-  }
 }
 
 /** Read the canonical jexxxus-theme cookie from the Electron session */
@@ -79,7 +62,7 @@ function sendThemeToRenderer(theme: Theme): void {
 async function syncThemeCookies(theme: Theme): Promise<void> {
   try {
     const ses = session.defaultSession;
-    await clearThemeCookies();
+    lastAppThemeWriteAt = Date.now();
 
     const expirationDate = Math.floor(
       (Date.now() + 365 * 24 * 60 * 60 * 1000) / 1000,
@@ -124,9 +107,10 @@ export async function initThemeMonitoring(win: BrowserWindow): Promise<void> {
 
   session.defaultSession.cookies.on("changed", async (_e, cookie) => {
     if (cookie.name !== THEME_COOKIE) return;
-    if (Date.now() - lastWebThemeAt < 1500) return;
+    if (Date.now() - lastWebThemeAt < 2000) return;
+    if (Date.now() - lastAppThemeWriteAt < 2000) return;
     const theme = await readThemeCookie();
-    if (theme) {
+    if (theme && theme !== currentTheme) {
       applyTheme(theme);
     }
   });
@@ -134,6 +118,10 @@ export async function initThemeMonitoring(win: BrowserWindow): Promise<void> {
 
 /** Set the theme from the native app UI and sync to all platform origins */
 export async function setTheme(theme: Theme): Promise<void> {
+  if (theme === currentTheme) {
+    await syncThemeCookies(theme);
+    return;
+  }
   currentTheme = theme;
   sendThemeToRenderer(theme);
   await syncThemeCookies(theme);
@@ -142,6 +130,7 @@ export async function setTheme(theme: Theme): Promise<void> {
 /** Webview reported a user theme change — sync app + cookies */
 export async function applyThemeFromWeb(theme: Theme): Promise<void> {
   if (!isTheme(theme)) return;
+  if (theme === currentTheme) return;
   lastWebThemeAt = Date.now();
   currentTheme = theme;
   sendThemeToRenderer(theme);

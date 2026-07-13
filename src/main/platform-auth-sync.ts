@@ -1,9 +1,13 @@
 import { session, type BrowserWindow } from "electron";
 
-const SESSION_COOKIE_NAMES = ["__session", "__clerk_db_jwt"] as const;
+const WATCHED_COOKIE_NAMES = [
+  "__session",
+  "__clerk_db_jwt",
+  "__client",
+] as const;
 
 let shellWindow: BrowserWindow | null = null;
-let lastAuthenticated: boolean | null = null;
+let lastFingerprint: string | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let initialized = false;
 
@@ -26,12 +30,33 @@ function scheduleAuthSync(): void {
   }, 800);
 }
 
-function sessionIsAuthenticated(cookies: Electron.Cookie[]): boolean {
-  return cookies.some(
-    (cookie) =>
-      (SESSION_COOKIE_NAMES as readonly string[]).includes(cookie.name) &&
-      Boolean(cookie.value && cookie.value.length > 20),
-  );
+function sessionFingerprint(cookies: Electron.Cookie[]): string {
+  const byName = new Map<string, string>();
+  for (const cookie of cookies) {
+    if (
+      !(WATCHED_COOKIE_NAMES as readonly string[]).includes(cookie.name)
+    ) {
+      continue;
+    }
+    const value = cookie.value ?? "";
+    if (value.length < 8) continue;
+    const existing = byName.get(cookie.name);
+    if (!existing || value.length > existing.length) {
+      byName.set(cookie.name, value);
+    }
+  }
+
+  const parts: string[] = [];
+  for (const name of WATCHED_COOKIE_NAMES) {
+    const value = byName.get(name);
+    if (!value) {
+      parts.push(`${name}:`);
+      continue;
+    }
+    const prefix = value.slice(0, 48);
+    parts.push(`${name}:${prefix}:${value.length}`);
+  }
+  return parts.join("|");
 }
 
 async function refreshAuthState(triggerSync: boolean): Promise<void> {
@@ -39,15 +64,15 @@ async function refreshAuthState(triggerSync: boolean): Promise<void> {
     const cookies = await session.defaultSession.cookies.get({
       domain: ".jexxx.us",
     });
-    const authed = sessionIsAuthenticated(cookies);
+    const fingerprint = sessionFingerprint(cookies);
 
-    if (lastAuthenticated === null) {
-      lastAuthenticated = authed;
+    if (lastFingerprint === null) {
+      lastFingerprint = fingerprint;
       return;
     }
 
-    if (authed === lastAuthenticated) return;
-    lastAuthenticated = authed;
+    if (fingerprint === lastFingerprint) return;
+    lastFingerprint = fingerprint;
 
     if (triggerSync) {
       scheduleAuthSync();
@@ -59,7 +84,9 @@ async function refreshAuthState(triggerSync: boolean): Promise<void> {
 
 /** Notify renderer to reload all platform webviews (app login/logout). */
 export function notifyPlatformAuthSync(): void {
-  scheduleAuthSync();
+  void refreshAuthState(false).then(() => {
+    scheduleAuthSync();
+  });
 }
 
 export function setPlatformAuthSyncWindow(win: BrowserWindow): void {
@@ -76,17 +103,12 @@ export async function initPlatformAuthSync(win: BrowserWindow): Promise<void> {
 
   await refreshAuthState(false);
 
-  session.defaultSession.cookies.on(
-    "changed",
-    (_event, cookie, _cause, removed) => {
-      if (cookie.name !== "__session" && cookie.name !== "__clerk_db_jwt") {
-        return;
-      }
-      if (removed) {
-        void refreshAuthState(true);
-        return;
-      }
-      void refreshAuthState(true);
-    },
-  );
+  session.defaultSession.cookies.on("changed", (_event, cookie) => {
+    if (
+      !(WATCHED_COOKIE_NAMES as readonly string[]).includes(cookie.name)
+    ) {
+      return;
+    }
+    void refreshAuthState(true);
+  });
 }

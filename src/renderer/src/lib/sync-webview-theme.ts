@@ -7,7 +7,7 @@ export async function syncThemeFromWebview(
   fallbackTheme: AppTheme,
 ): Promise<void> {
   const webTheme = await readThemeFromWebview(webview);
-  if (webTheme) {
+  if (webTheme && webTheme !== fallbackTheme) {
     await window.jexxxus.theme.reportFromWeb(webTheme);
     return;
   }
