@@ -14,6 +14,7 @@ export const MAMABASE_SUPABASE_ANON_KEY =
 export function kingdomCliEnv(): Record<string, string> {
   return {
     JEXXXUS_EMBEDDED: "1",
+    JEXXXUS_API_URL: "https://api.jexxx.us",
     SUPABASE_URL: MAMABASE_SUPABASE_URL,
     SUPABASE_ANON_KEY: MAMABASE_SUPABASE_ANON_KEY,
     VITE_SUPABASE_URL: MAMABASE_SUPABASE_URL,
