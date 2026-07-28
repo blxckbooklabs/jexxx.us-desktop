@@ -16,8 +16,10 @@ interface PlatformViewProps {
 }
 
 const VIEWPORT_FIX_CSS = `
-  html, body {
+  html {
     height: 100% !important;
+  }
+  body {
     min-height: 100% !important;
     overflow: auto !important;
   }
@@ -175,6 +177,43 @@ export default function PlatformView({
       window.jexxxus.terminal.setActive(false);
     };
 
+    const handleNewWindow = (e: any) => {
+      const newUrl = e.url;
+      if (!newUrl) return;
+      
+      // If the URL belongs to the JEXXXUS/BLXCKBOOK/NXT ecosystem, load it in the webview
+      const isEcosystem = [
+        "jexxx.us",
+        "blxckbook.jexxx.us",
+        "blxckchat.jexxx.us",
+        "veil.jexxx.us",
+        "tv.jexxx.us",
+        "law.jexxx.us",
+        "docs.jexxx.us",
+        "wing6.jexxx.us",
+        "nxt.jexxx.us"
+      ].some(domain => {
+        try {
+          const parsed = new URL(newUrl);
+          return parsed.hostname === domain || parsed.hostname.endsWith("." + domain);
+        } catch {
+          return false;
+        }
+      });
+
+      if (isEcosystem) {
+        safeWebviewCall(webview, (wv) => {
+          if (wv.loadURL) {
+            wv.loadURL(newUrl);
+          } else {
+            wv.setAttribute("src", newUrl);
+          }
+        });
+      } else {
+        void window.jexxxus.shell.openExternal(newUrl);
+      }
+    };
+
     webview.addEventListener("ipc-message", handleThemeIpc);
     webview.addEventListener("dom-ready", handleDomReady);
     webview.addEventListener("did-attach", handleDidAttach);
@@ -185,6 +224,7 @@ export default function PlatformView({
     webview.addEventListener("did-start-loading", handleDidStartLoading);
     webview.addEventListener("resize", handleResize);
     webview.addEventListener("focus", handleWebviewFocus);
+    webview.addEventListener("new-window", handleNewWindow);
 
     return () => {
       webview.removeEventListener("ipc-message", handleThemeIpc);
@@ -197,6 +237,7 @@ export default function PlatformView({
       webview.removeEventListener("did-start-loading", handleDidStartLoading);
       webview.removeEventListener("resize", handleResize);
       webview.removeEventListener("focus", handleWebviewFocus);
+      webview.removeEventListener("new-window", handleNewWindow);
     };
   }, [url, loadEnabled, syncWebviewSize, applyGuestApis, appTheme, platformId, zoomFactor]);
 

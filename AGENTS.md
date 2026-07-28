@@ -142,6 +142,7 @@ webviews always exist even when preload is stale in dev.
 - JEXXXUS | TV → `https://tv.jexxx.us`
 - VEIL → `https://veil.jexxx.us`
 - JEXXXUS | Music → `https://music.jexxx.us`
+- JEXXXUS | Bible → `https://bible.jexxx.us`
 
 **Bottom sidebar (CLI, Docs, Law — all reorderable):**
 

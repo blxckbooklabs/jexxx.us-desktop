@@ -140,6 +140,22 @@ export function initUpdater(win: BrowserWindow): void {
 ipcMain.handle("updater:get-status", () => currentStatus);
 
 ipcMain.handle("updater:download", async () => {
+  if (is.dev) {
+    // In dev, simulate download success to verify UI progress
+    const steps = 10;
+    for (let i = 1; i <= steps; i++) {
+      await new Promise(resolve => setTimeout(resolve, 300));
+      mainWindow?.webContents.send("updater:progress", {
+        percent: (i / steps) * 100,
+        transferred: i * 1000000,
+        total: steps * 1000000,
+        bytesPerSecond: 3000000,
+      });
+    }
+    sendStatus({ status: "downloaded" });
+    return { success: true };
+  }
+
   try {
     await autoUpdater.downloadUpdate();
     return { success: true };

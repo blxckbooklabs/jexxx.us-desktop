@@ -99,12 +99,13 @@ const CLERK_COOKIE_URLS = [
   "https://tv.jexxx.us",
   "https://veil.jexxx.us",
   "https://music.jexxx.us",
+  "https://bible.jexxx.us",
   "https://law.jexxx.us",
   "https://docs.jexxx.us",
 ] as const;
 
-/** Production Clerk reads __session; dev/sync flows also use __clerk_db_jwt. */
-const CLERK_SESSION_COOKIE_NAMES = ["__session", "__clerk_db_jwt"] as const;
+/** Production Clerk reads __session; dev/sync flows also use __clerk_db_jwt and __client_uat. */
+const CLERK_SESSION_COOKIE_NAMES = ["__session", "__clerk_db_jwt", "__client_uat"] as const;
 
 /**
  * Inject Clerk session cookies into the default session so all webviews
@@ -119,13 +120,16 @@ export async function injectClerkCookies(
     ? Math.floor(new Date(expiresAt).getTime() / 1000)
     : Math.floor((Date.now() + 365 * 24 * 60 * 60 * 1000) / 1000);
 
+  const uat = Math.floor(Date.now() / 1000).toString();
+
   try {
     for (const url of CLERK_COOKIE_URLS) {
       for (const name of CLERK_SESSION_COOKIE_NAMES) {
+        const value = name === "__client_uat" ? uat : accessToken;
         await ses.cookies.set({
           url,
           name,
-          value: accessToken,
+          value,
           domain: ".jexxx.us",
           path: "/",
           secure: true,

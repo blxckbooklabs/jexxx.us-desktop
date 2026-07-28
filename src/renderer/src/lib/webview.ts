@@ -7,6 +7,8 @@ export type WebviewTag = HTMLElement & {
   reload?: () => void;
   goBack?: () => void;
   goForward?: () => void;
+  loadURL?: (url: string) => void;
+  src?: string;
 };
 
 /** Run a webview guest API only after dom-ready; silently skip if not ready. */

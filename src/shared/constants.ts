@@ -63,6 +63,14 @@ export const PLATFORMS: readonly PlatformConfig[] = [
     section: "main",
   },
   {
+    id: "bible",
+    label: "JEXXXUS | Bible",
+    url: "https://bible.jexxx.us",
+    icon: "cross",
+    description: "Biblio-erotic scriptures and reference",
+    section: "main",
+  },
+  {
     id: "law",
     label: "JEXXXUS | Law",
     url: "https://law.jexxx.us",
@@ -91,6 +99,7 @@ export const PLATFORM_ORIGINS: readonly string[] = [
     "https://blxckbook.jexxx.us",
     "https://nxt.jexxx.us",
     "https://blxckchat.jexxx.us",
+    "https://bible.jexxx.us",
   ]),
 ];
 
