@@ -88,6 +88,7 @@ export default function App() {
   const contentAreaRef = useRef<HTMLDivElement>(null);
   const webviewsReadyRef = useRef(false);
   const themeRef = useRef<Theme>(theme);
+  const lastHostThemeWriteAtRef = useRef<number>(0);
   const webviewPreload = window.jexxxus.webview.themePreload;
 
   webviewsReadyRef.current = webviewsReady;
@@ -122,6 +123,7 @@ export default function App() {
   }, [terminalSize]);
 
   useEffect(() => {
+    lastHostThemeWriteAtRef.current = Date.now();
     const root = document.documentElement;
     const resolvedDark =
       theme === "dark" ||
@@ -312,9 +314,11 @@ export default function App() {
     if (!authenticated || !webviewsReady) return;
 
     const pollActiveWebviewTheme = async () => {
+      if (Date.now() - lastHostThemeWriteAtRef.current < 2500) return;
       const webTheme = await readThemeFromWebview(
         getPlatformWebview(activePlatform),
       );
+      if (Date.now() - lastHostThemeWriteAtRef.current < 2500) return;
       if (webTheme && webTheme !== themeRef.current) {
         await window.jexxxus.theme.reportFromWeb(webTheme);
       }

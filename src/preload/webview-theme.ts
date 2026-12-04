@@ -38,6 +38,9 @@ try {
 
 function pollLocalTheme(): void {
   try {
+    const hostPushAt = (window as unknown as { __JEXXXUS_HOST_PUSH_AT__?: number })
+      .__JEXXXUS_HOST_PUSH_AT__;
+    if (hostPushAt && Date.now() - hostPushAt < 2500) return;
     const stored = localStorage.getItem("jexxxus-theme");
     if (!isTheme(stored) || stored === lastReported) return;
     reportTheme(stored);

@@ -57,10 +57,68 @@ export function createMainWindow(): BrowserWindow {
   });
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    // Same-origin links (jexxx.us subdomains) open in external browser
-    // only if they're truly external (not a webview-internal navigation)
-    shell.openExternal(details.url);
+    try {
+      const parsed = new URL(details.url);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        void shell.openExternal(details.url);
+      }
+    } catch {
+      /* ignore invalid URL */
+    }
     return { action: "deny" };
+  });
+
+  // Enforce origin allowlist for guest webview navigations
+  mainWindow.webContents.on("did-attach-webview", (_event, guestContents) => {
+    const isAllowedGuestOrigin = (rawUrl: string) => {
+      try {
+        const u = new URL(rawUrl);
+        if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+        const h = u.hostname.toLowerCase();
+        return (
+          h === "jexxx.us" ||
+          h.endsWith(".jexxx.us") ||
+          h === "onlylink.vip" ||
+          h.endsWith(".onlylink.vip") ||
+          h.endsWith(".clerk.accounts.dev") ||
+          h === "accounts.google.com" ||
+          h === "github.com" ||
+          h === "localhost" ||
+          h === "127.0.0.1"
+        );
+      } catch {
+        return false;
+      }
+    };
+
+    guestContents.on("will-navigate", (navEvent, navUrl) => {
+      if (!isAllowedGuestOrigin(navUrl)) {
+        navEvent.preventDefault();
+        try {
+          const parsed = new URL(navUrl);
+          if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+            void shell.openExternal(navUrl);
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+    });
+
+    guestContents.setWindowOpenHandler((details) => {
+      if (isAllowedGuestOrigin(details.url)) {
+        return { action: "allow" };
+      }
+      try {
+        const parsed = new URL(details.url);
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+          void shell.openExternal(details.url);
+        }
+      } catch {
+        /* ignore */
+      }
+      return { action: "deny" };
+    });
   });
 
   // For webviews: same-origin navigations stay inside the webview.
