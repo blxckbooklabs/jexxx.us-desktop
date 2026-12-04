@@ -2,7 +2,7 @@ import { clipboard, ipcMain, BrowserWindow, app } from "electron";
 import { spawn as ptySpawn } from "node-pty";
 import { execSync } from "node:child_process";
 import { join } from "node:path";
-import { existsSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { kingdomCliEnv } from "../shared/kingdom-env.js";
 import { Osc52StreamParser } from "../shared/terminal-osc52.js";
@@ -262,6 +262,29 @@ function ptyEnv(electronAsNode: boolean): Record<string, string> {
   return env;
 }
 
+function ensurePtySpawnHelperExecutable(): void {
+  if (process.platform !== "darwin") return;
+  const bases = [
+    join(process.resourcesPath ?? "", "app.asar.unpacked", "node_modules", "node-pty"),
+    join(__dirname, "..", "..", "node_modules", "node-pty"),
+  ];
+  for (const base of bases) {
+    const candidates = [
+      join(base, "prebuilds", `darwin-${process.arch}`, "spawn-helper"),
+      join(base, "build", "Release", "spawn-helper"),
+    ];
+    for (const p of candidates) {
+      if (existsSync(p)) {
+        try {
+          chmodSync(p, 0o755);
+        } catch {
+          /* ignore if read-only */
+        }
+      }
+    }
+  }
+}
+
 function startPty(): {
   success: boolean;
   pid?: number;
@@ -299,13 +322,37 @@ function startPty(): {
   }
 
   try {
-    ptyProcess = ptySpawn(cli.cmd, cli.args, {
+    ensurePtySpawnHelperExecutable();
+    const rawCwd = process.env.HOME ?? homedir();
+    const safeCwd = existsSync(rawCwd) ? rawCwd : homedir();
+    const spawnOptions = (electronAsNode: boolean) => ({
       name: "xterm-256color",
       cols: 120,
       rows: 40,
-      cwd: process.env.HOME ?? homedir(),
-      env: ptyEnv(cli.electronAsNode),
+      cwd: safeCwd,
+      env: ptyEnv(electronAsNode),
     });
+
+    try {
+      ptyProcess = ptySpawn(cli.cmd, cli.args, spawnOptions(cli.electronAsNode));
+    } catch (firstErr) {
+      const sysNode = which("node");
+      if (cli.electronAsNode && sysNode) {
+        ptyProcess = ptySpawn(sysNode, cli.args, spawnOptions(false));
+      } else {
+        const quotedArgs = cli.args.map((a) => `'${a.replace(/'/g, "'\\''")}'`).join(" ");
+        const shellBin = existsSync("/bin/zsh") ? "/bin/zsh" : "/bin/sh";
+        if (process.platform === "darwin" && sysNode) {
+          ptyProcess = ptySpawn(
+            shellBin,
+            ["-l", "-c", `exec '${sysNode.replace(/'/g, "'\\''")}' ${quotedArgs}`],
+            spawnOptions(false),
+          );
+        } else {
+          throw firstErr;
+        }
+      }
+    }
 
     const sourceLabel =
       cli.source === "bundled"

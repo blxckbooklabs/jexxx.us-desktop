@@ -47,6 +47,7 @@ jobs:
       - name: Package macOS (Intel + Apple Silicon)
         working-directory: jexxx.us-desktop
         run: |
+          chmod +x node_modules/node-pty/prebuilds/*/spawn-helper node_modules/node-pty/build/Release/spawn-helper 2>/dev/null || true
           if [[ -n "${CSC_LINK:-}" ]]; then
             echo "→ Apple Developer certificate detected: building signed & notarized macOS release"
             export CSC_IDENTITY_AUTO_DISCOVERY=true
