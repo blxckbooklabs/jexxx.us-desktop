@@ -53,6 +53,7 @@ jobs:
             export CSC_IDENTITY_AUTO_DISCOVERY=true
           else
             echo "→ No CSC_LINK secret set: building unsigned macOS release"
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
             export CSC_IDENTITY_AUTO_DISCOVERY=false
           fi
           npx electron-builder --mac dmg zip --x64 --arm64 --publish never
@@ -187,12 +188,22 @@ jobs:
       - name: List release files
         run: find release-assets -type f | sort
 
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [[ "${{ github.ref_name }}" == v* ]]; then
+            echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+          else
+            VER=$(node -p "require('./package.json').version")
+            echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: JEXXXUS | Desktop ${{ github.ref_name }}
-          body_path: .github/release-notes/${{ github.ref_name }}.md
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: JEXXXUS | Desktop ${{ steps.meta.outputs.tag }}
+          body_path: .github/release-notes/${{ steps.meta.outputs.tag }}.md
           draft: false
           prerelease: false
           files: release-assets/**
