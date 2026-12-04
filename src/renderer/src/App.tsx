@@ -123,20 +123,13 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
+    const resolvedDark =
+      theme === "dark" ||
+      (theme === "system" &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches);
     root.classList.remove("light", "dark");
-    if (theme === "light") {
-      root.classList.add("light");
-    } else if (theme === "dark") {
-      // dark is the default (no class needed)
-    }
-    if (theme === "system") {
-      const prefersDark = window.matchMedia(
-        "(prefers-color-scheme: dark)",
-      ).matches;
-      if (!prefersDark) {
-        root.classList.add("light");
-      }
-    }
+    root.classList.add(resolvedDark ? "dark" : "light");
+    root.style.colorScheme = resolvedDark ? "dark" : "light";
 
     if (authenticated && webviewsReady) {
       applyThemeToAllWebviews(theme);
@@ -148,13 +141,17 @@ export default function App() {
     const handler = () => {
       if (theme === "system") {
         const root = document.documentElement;
-        root.classList.remove("light");
-        if (!mq.matches) root.classList.add("light");
+        root.classList.remove("light", "dark");
+        root.classList.add(mq.matches ? "dark" : "light");
+        root.style.colorScheme = mq.matches ? "dark" : "light";
+        if (authenticated && webviewsReady) {
+          applyThemeToAllWebviews("system", true);
+        }
       }
     };
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
-  }, [theme]);
+  }, [theme, authenticated, webviewsReady]);
 
   useEffect(() => {
     window.jexxxus.theme.get().then((t: Theme) => {

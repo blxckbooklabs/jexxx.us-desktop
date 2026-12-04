@@ -1,4 +1,4 @@
-import { session, ipcMain, BrowserWindow } from "electron";
+import { session, ipcMain, BrowserWindow, nativeTheme } from "electron";
 import { PLATFORM_ORIGINS } from "../shared/constants.js";
 
 const THEME_COOKIE = "jexxxus-theme";
@@ -79,6 +79,7 @@ async function syncThemeCookies(theme: Theme): Promise<void> {
 
 /** Apply theme to the native app and notify renderer */
 function applyTheme(theme: Theme): void {
+  nativeTheme.themeSource = theme;
   if (theme === currentTheme) return;
   currentTheme = theme;
   sendThemeToRenderer(theme);
@@ -91,9 +92,12 @@ export async function initThemeMonitoring(win: BrowserWindow): Promise<void> {
   const initial = await readThemeCookie();
   if (initial) {
     currentTheme = initial;
+    nativeTheme.themeSource = initial;
     setTimeout(() => {
       sendThemeToRenderer(initial);
     }, 100);
+  } else {
+    nativeTheme.themeSource = currentTheme;
   }
 
   session.defaultSession.cookies.on("changed", async (_e, cookie) => {
@@ -109,6 +113,7 @@ export async function initThemeMonitoring(win: BrowserWindow): Promise<void> {
 
 /** Set the theme from the native app UI and sync to all platform origins */
 export async function setTheme(theme: Theme): Promise<void> {
+  nativeTheme.themeSource = theme;
   if (theme === currentTheme) {
     await syncThemeCookies(theme);
     return;
@@ -121,6 +126,7 @@ export async function setTheme(theme: Theme): Promise<void> {
 /** Webview reported a user theme change — sync app + cookies */
 export async function applyThemeFromWeb(theme: Theme): Promise<void> {
   if (!isTheme(theme)) return;
+  nativeTheme.themeSource = theme;
   if (theme === currentTheme) return;
   lastWebThemeAt = Date.now();
   currentTheme = theme;

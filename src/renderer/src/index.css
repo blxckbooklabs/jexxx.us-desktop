@@ -58,7 +58,7 @@ webview {
 
 .terminal-xterm-host {
   contain: layout style;
-  background: #0a0a0f;
+  background: var(--bg-inset);
 }
 
 .terminal-xterm-host .xterm {
