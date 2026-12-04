@@ -47,11 +47,22 @@ jobs:
       - name: Package macOS (Intel + Apple Silicon)
         working-directory: jexxx.us-desktop
         run: |
+          if [[ -n "${CSC_LINK:-}" ]]; then
+            echo "→ Apple Developer certificate detected: building signed & notarized macOS release"
+            export CSC_IDENTITY_AUTO_DISCOVERY=true
+          else
+            echo "→ No CSC_LINK secret set: building unsigned macOS release"
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
           npx electron-builder --mac dmg zip --x64 --arm64 --publish never
           npx electron-builder --mac pkg --arm64 --publish never
           npx electron-builder --mac pkg --x64 --publish never
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
