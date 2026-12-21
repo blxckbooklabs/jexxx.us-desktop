@@ -8,3 +8,6 @@ build/icon.iconset/
 .env
 .env.*
 !.env.example
+
+# deepsec
+.deepsec/
