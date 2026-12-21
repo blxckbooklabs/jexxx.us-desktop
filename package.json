@@ -2,7 +2,7 @@
   "name": "jexxxus-desktop",
   "version": "0.2.16",
   "packageManager": "npm@10.9.8",
-  "description": "JEXXXUS — native desktop app for the entire ecosystem",
+  "description": "JEXXXUS \u2014 native desktop app for the entire ecosystem",
   "main": "./out/main/index.js",
   "author": "JEXXXUS, LLC",
   "homepage": "https://github.com/blxckbooklabs/jexxx.us-desktop",
@@ -29,7 +29,7 @@
     "@electron-toolkit/utils": "^4.0.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
-    "electron-updater": "^6.3.9",
+    "electron-updater": "^6.8.11",
     "node-pty": "^1.1.0"
   },
   "devDependencies": {
@@ -41,7 +41,7 @@
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",
-    "electron": "^39.2.6",
+    "electron": "^42.11.16",
     "electron-builder": "25.1.8",
     "electron-vite": "^5.0.0",
     "eslint": "^9.39.1",
@@ -51,6 +51,26 @@
     "react-dom": "^19.2.1",
     "tailwindcss": "^4.2.2",
     "typescript": "^5.9.3",
-    "vite": "^7.2.6"
+    "vite": "^7.3.8"
+  },
+  "overrides": {
+    "tar": "^8.0.2",
+    "cross-spawn": "^7.1.2",
+    "vite": "$vite",
+    "electron-updater": {
+      "semver": "7.8.6"
+    },
+    "node-abi": {
+      "semver": "7.8.6"
+    },
+    "node-api-version": {
+      "semver": "7.8.6"
+    },
+    "node-gyp": {
+      "semver": "7.8.6"
+    },
+    "simple-update-notifier": {
+      "semver": "7.8.6"
+    }
   }
 }
