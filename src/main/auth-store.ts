@@ -60,8 +60,19 @@ function readEncryptedSessionFile(): PersistedAuthSession | null {
   try {
     const data = readFileSync(path);
     if (safeStorage.isEncryptionAvailable()) {
-      const json = safeStorage.decryptString(data);
-      return parseSessionJson(json);
+      try {
+        const json = safeStorage.decryptString(data);
+        return parseSessionJson(json);
+      } catch {
+        // Migration pass: if previously written as plaintext while keychain was unavailable,
+        // re-encrypt it now that safeStorage is available.
+        const migrated = parseSessionJson(data.toString("utf8"));
+        if (migrated) {
+          writeEncryptedSessionFile(migrated);
+          return migrated;
+        }
+        return null;
+      }
     }
     return parseSessionJson(data.toString("utf8"));
   } catch (err) {
@@ -85,13 +96,18 @@ function readLegacySessionFile(): PersistedAuthSession | null {
 
 function writeEncryptedSessionFile(session: PersistedAuthSession): void {
   const path = encryptedSessionPath();
-  const json = JSON.stringify(session);
 
   if (safeStorage.isEncryptionAvailable()) {
+    const json = JSON.stringify(session);
     const encrypted = safeStorage.encryptString(json);
     writeFileSync(path, encrypted);
   } else {
-    writeFileSync(path, json, { mode: 0o600 });
+    // Never write long-lived refresh tokens to disk in plaintext when OS keychain is unavailable.
+    const { refreshToken: _omit, ...ephemeralSession } = session;
+    console.warn(
+      "[auth-store] OS keychain encryption unavailable; omitting refreshToken from disk persistence.",
+    );
+    writeFileSync(path, JSON.stringify(ephemeralSession), { mode: 0o600 });
   }
 
   try {

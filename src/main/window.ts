@@ -1,28 +1,60 @@
-import { BrowserWindow, shell, session } from "electron";
+import { BrowserWindow, session } from "electron";
 import { join } from "path";
 import { is } from "@electron-toolkit/utils";
 import { isTerminalInputActive } from "./terminal.js";
+import { setTrustedShellWebContents } from "./ipc-guard.js";
+import { openExternalSafely } from "./shell.js";
+
+const TRUSTED_WEB_PERMISSIONS = new Set([
+  "media",
+  "geolocation",
+  "notifications",
+  "pointerLock",
+  "fullscreen",
+  "clipboard-sanitized-write",
+]);
+
+function isTrustedPermissionOrigin(rawUrl: string): boolean {
+  if (!rawUrl) return false;
+  if (rawUrl.startsWith("file://")) return true;
+  if (is.dev && process.env["ELECTRON_RENDERER_URL"]) {
+    try {
+      if (new URL(rawUrl).origin === new URL(process.env["ELECTRON_RENDERER_URL"]).origin) {
+        return true;
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const h = parsed.hostname.toLowerCase();
+    return h === "jexxx.us" || h.endsWith(".jexxx.us");
+  } catch {
+    return false;
+  }
+}
 
 export function createMainWindow(): BrowserWindow {
-  // Allow webviews to load external URLs and set permissive CORS for
-  // the .jexxx.us domain family
   const defaultSession = session.defaultSession;
 
-  // Grant webview permission for all the things the platform sites need
-  defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-    const allowed = [
-      "media",
-      "geolocation",
-      "notifications",
-      "midiSysex",
-      "pointerLock",
-      "fullscreen",
-      "openExternal",
-      "window-management",
-      "clipboard-read",
-      "clipboard-sanitized-write",
-    ];
-    callback(allowed.includes(permission));
+  // Scope sensitive permissions strictly to first-party https://*.jexxx.us origins
+  // and the local shell renderer. Never blanket-grant clipboard-read, midiSysex, or window-management.
+  defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+    const requestingUrl = details?.requestingUrl || wc.getURL();
+    callback(
+      TRUSTED_WEB_PERMISSIONS.has(permission) &&
+        isTrustedPermissionOrigin(requestingUrl),
+    );
+  });
+
+  defaultSession.setPermissionCheckHandler((wc, permission, requestingOrigin) => {
+    const origin = requestingOrigin || wc?.getURL() || "";
+    return (
+      TRUSTED_WEB_PERMISSIONS.has(permission) &&
+      isTrustedPermissionOrigin(origin)
+    );
   });
 
   const mainWindow = new BrowserWindow({
@@ -43,6 +75,11 @@ export function createMainWindow(): BrowserWindow {
     },
   });
 
+  setTrustedShellWebContents(mainWindow.webContents);
+  mainWindow.on("closed", () => {
+    setTrustedShellWebContents(null);
+  });
+
   mainWindow.webContents.on("before-input-event", (_event, input) => {
     if (input.type !== "keyDown") return;
 
@@ -57,14 +94,7 @@ export function createMainWindow(): BrowserWindow {
   });
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    try {
-      const parsed = new URL(details.url);
-      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-        void shell.openExternal(details.url);
-      }
-    } catch {
-      /* ignore invalid URL */
-    }
+    void openExternalSafely(details.url, mainWindow);
     return { action: "deny" };
   });
 
@@ -73,18 +103,19 @@ export function createMainWindow(): BrowserWindow {
     const isAllowedGuestOrigin = (rawUrl: string) => {
       try {
         const u = new URL(rawUrl);
-        if (u.protocol !== "https:" && u.protocol !== "http:") return false;
         const h = u.hostname.toLowerCase();
+        if (is.dev && (h === "localhost" || h === "127.0.0.1")) {
+          return u.protocol === "https:" || u.protocol === "http:";
+        }
+        if (u.protocol !== "https:") return false;
+        if (is.dev && h.endsWith(".clerk.accounts.dev")) {
+          return true;
+        }
         return (
           h === "jexxx.us" ||
           h.endsWith(".jexxx.us") ||
-          h === "onlylink.vip" ||
-          h.endsWith(".onlylink.vip") ||
-          h.endsWith(".clerk.accounts.dev") ||
           h === "accounts.google.com" ||
-          h === "github.com" ||
-          h === "localhost" ||
-          h === "127.0.0.1"
+          h === "github.com"
         );
       } catch {
         return false;
@@ -94,14 +125,7 @@ export function createMainWindow(): BrowserWindow {
     guestContents.on("will-navigate", (navEvent, navUrl) => {
       if (!isAllowedGuestOrigin(navUrl)) {
         navEvent.preventDefault();
-        try {
-          const parsed = new URL(navUrl);
-          if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-            void shell.openExternal(navUrl);
-          }
-        } catch {
-          /* ignore */
-        }
+        void openExternalSafely(navUrl, mainWindow);
       }
     });
 
@@ -109,14 +133,7 @@ export function createMainWindow(): BrowserWindow {
       if (isAllowedGuestOrigin(details.url)) {
         return { action: "allow" };
       }
-      try {
-        const parsed = new URL(details.url);
-        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-          void shell.openExternal(details.url);
-        }
-      } catch {
-        /* ignore */
-      }
+      void openExternalSafely(details.url, mainWindow);
       return { action: "deny" };
     });
   });

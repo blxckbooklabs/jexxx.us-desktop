@@ -5,7 +5,7 @@ interface AccountMenuProps {
 }
 
 interface Session {
-  token?: string;
+  authenticated?: boolean;
   email?: string;
   fullName?: string;
   imageUrl?: string | null;

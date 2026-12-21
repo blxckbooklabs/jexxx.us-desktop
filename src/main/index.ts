@@ -15,9 +15,11 @@ import {
   setPlatformAuthSyncWindow,
 } from "./platform-auth-sync.js";
 
+import { PLATFORMS } from "../shared/constants.js";
+
 const DEEP_LINK_PROTOCOL = "jexxxus";
+const ALLOWED_DEEP_LINK_HOSTS = new Set(PLATFORMS.map((p) => p.id));
 let primaryWindow: BrowserWindow | null = null;
-let pendingDeepLinkUrl: string | null = null;
 
 function focusMainWindow(): void {
   const win = primaryWindow;
@@ -27,15 +29,22 @@ function focusMainWindow(): void {
   win.focus();
 }
 
-function handleDeepLink(rawUrl: string): void {
-  if (!rawUrl.startsWith(`${DEEP_LINK_PROTOCOL}://`)) return;
-  pendingDeepLinkUrl = rawUrl;
-  focusMainWindow();
-  const win = primaryWindow;
-  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
-    win.webContents.send("desktop:deep-link", rawUrl);
-    pendingDeepLinkUrl = null;
+function isAllowedDeepLink(rawUrl: string): boolean {
+  if (typeof rawUrl !== "string") return false;
+  if (!new RegExp(`^${DEEP_LINK_PROTOCOL}://`, "i").test(rawUrl)) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== `${DEEP_LINK_PROTOCOL}:`) return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === "" || ALLOWED_DEEP_LINK_HOSTS.has(host);
+  } catch {
+    return false;
   }
+}
+
+function handleDeepLink(rawUrl: string): void {
+  if (!isAllowedDeepLink(rawUrl)) return;
+  focusMainWindow();
 }
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -52,7 +61,7 @@ if (!gotSingleInstanceLock) {
 
   app.on("second-instance", (_event, argv) => {
     focusMainWindow();
-    const deepUrl = argv.find((a) => a.startsWith(`${DEEP_LINK_PROTOCOL}://`));
+    const deepUrl = argv.find((a) => isAllowedDeepLink(a));
     if (deepUrl) handleDeepLink(deepUrl);
   });
 
@@ -80,11 +89,6 @@ app.whenReady().then(async () => {
     initUpdater(win);
     void initPlatformAuthSync(win);
     initThemeMonitoring(win);
-    win.webContents.once("did-finish-load", () => {
-      if (pendingDeepLinkUrl) {
-        handleDeepLink(pendingDeepLinkUrl);
-      }
-    });
     win.on("closed", () => {
       if (primaryWindow === win) primaryWindow = null;
       clearTerminalWindow();

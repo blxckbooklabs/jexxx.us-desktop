@@ -178,39 +178,34 @@ export default function PlatformView({
     };
 
     const handleNewWindow = (e: any) => {
+      e.preventDefault?.();
       const newUrl = e.url;
-      if (!newUrl) return;
-      
+      if (typeof newUrl !== "string" || !newUrl) return;
+
+      let parsed: URL;
+      try {
+        parsed = new URL(newUrl);
+      } catch {
+        return;
+      }
+
+      if (parsed.protocol !== "https:") return;
+
       // If the URL belongs to the JEXXXUS/BLXCKBOOK/NXT ecosystem, load it in the webview
-      const isEcosystem = [
-        "jexxx.us",
-        "blxckbook.jexxx.us",
-        "blxckchat.jexxx.us",
-        "veil.jexxx.us",
-        "tv.jexxx.us",
-        "law.jexxx.us",
-        "docs.jexxx.us",
-        "wing6.jexxx.us",
-        "nxt.jexxx.us"
-      ].some(domain => {
-        try {
-          const parsed = new URL(newUrl);
-          return parsed.hostname === domain || parsed.hostname.endsWith("." + domain);
-        } catch {
-          return false;
-        }
-      });
+      const host = parsed.hostname.toLowerCase();
+      const isEcosystem =
+        host === "jexxx.us" || host.endsWith(".jexxx.us");
 
       if (isEcosystem) {
         safeWebviewCall(webview, (wv) => {
           if (wv.loadURL) {
-            wv.loadURL(newUrl);
+            wv.loadURL(parsed.toString());
           } else {
-            wv.setAttribute("src", newUrl);
+            wv.setAttribute("src", parsed.toString());
           }
         });
       } else {
-        void window.jexxxus.shell.openExternal(newUrl);
+        void window.jexxxus.shell.openExternal(parsed.toString());
       }
     };
 
@@ -340,7 +335,7 @@ export default function PlatformView({
         tabIndex={-1}
         allowpopups={"true" as any}
         webpreferences={
-          "allowRunningInsecureContent=true,contextIsolation=true,nativeWindowOpen=true" as any
+          "contextIsolation=true,nativeWindowOpen=true" as any
         }
       />
     </div>

@@ -1,6 +1,7 @@
 import { autoUpdater } from "electron-updater";
 import { BrowserWindow, ipcMain, app } from "electron";
 import { is } from "@electron-toolkit/utils";
+import { isTrustedShellSender } from "./ipc-guard.js";
 
 const GITHUB_OWNER = "blxckbooklabs";
 const GITHUB_REPO = "jexxx.us-desktop";
@@ -73,14 +74,18 @@ async function resolveStatusFromGitHub(): Promise<StatusPayload | null> {
   }
 }
 
-async function handleUpdaterError(_err: Error): Promise<void> {
+async function handleUpdaterError(err: Error): Promise<void> {
+  console.error("[updater] autoUpdater error:", err);
   const fallback = await resolveStatusFromGitHub();
   if (fallback) {
     sendStatus(fallback);
     return;
   }
-  // Cannot reach GitHub — treat current install as up to date (better than "Update failed")
-  sendStatus({ status: "up-to-date", version: app.getVersion() });
+  sendStatus({
+    status: "error",
+    version: app.getVersion(),
+    error: err?.message || "Unable to check for updates",
+  });
 }
 
 export function initUpdater(win: BrowserWindow): void {
@@ -137,9 +142,15 @@ export function initUpdater(win: BrowserWindow): void {
   }, 30 * 60 * 1000);
 }
 
-ipcMain.handle("updater:get-status", () => currentStatus);
+ipcMain.handle("updater:get-status", (event) => {
+  if (!isTrustedShellSender(event)) return null;
+  return currentStatus;
+});
 
-ipcMain.handle("updater:download", async () => {
+ipcMain.handle("updater:download", async (event) => {
+  if (!isTrustedShellSender(event)) {
+    return { success: false, error: "Unauthorized IPC sender" };
+  }
   if (is.dev) {
     // In dev, simulate download success to verify UI progress
     const steps = 10;
@@ -164,21 +175,31 @@ ipcMain.handle("updater:download", async () => {
   }
 });
 
-ipcMain.handle("updater:install", () => {
+ipcMain.handle("updater:install", (event) => {
+  if (!isTrustedShellSender(event)) return;
   autoUpdater.quitAndInstall();
 });
 
-ipcMain.handle("updater:check", async () => {
+ipcMain.handle("updater:check", async (event) => {
+  if (!isTrustedShellSender(event)) {
+    return { success: false, error: "Unauthorized IPC sender" };
+  }
   try {
     const result = await autoUpdater.checkForUpdates();
     return { success: true, updateInfo: result?.updateInfo };
   } catch (err) {
+    console.error("[updater] Manual update check failed:", err);
     const fallback = await resolveStatusFromGitHub();
     if (fallback) {
       sendStatus(fallback);
       return { success: true, updateInfo: { version: fallback.version } };
     }
-    sendStatus({ status: "up-to-date", version: app.getVersion() });
-    return { success: true, updateInfo: { version: app.getVersion() } };
+    const message = err instanceof Error ? err.message : String(err);
+    sendStatus({
+      status: "error",
+      version: app.getVersion(),
+      error: message || "Unable to check for updates",
+    });
+    return { success: false, error: message || "Unable to check for updates" };
   }
 });

@@ -12,26 +12,41 @@ const LANDING_BY_PLATFORM: Record<string, string> = {
   nxt: "https://nxt.jexxx.us",
 };
 
+function parseHttpsUrl(url: string): URL | null {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 function isStrayDashboardUrl(platformId: string, url: string): boolean {
+  const parsed = parseHttpsUrl(url);
+  if (!parsed) return false;
+  const host = parsed.hostname.toLowerCase();
   if (platformId === "blxckbook") {
     // If the URL contains ?auth=, it's not a stray dashboard route: let the landing/auth modal mount.
-    if (url.includes("?auth=") || url.includes("&auth=")) {
+    if (parsed.searchParams.has("auth")) {
       return false;
     }
-    return /^https:\/\/blxckbook\.jexxx\.us/i.test(url) && !url.includes("dxsh.blxckbook");
+    return host === "blxckbook.jexxx.us";
   }
   if (platformId === "nxt") {
-    return /^https:\/\/nxt\.jexxx\.us/i.test(url) && !url.includes("dxsh.nxt");
+    return host === "nxt.jexxx.us";
   }
   return false;
 }
 
 function isDashboardUrl(platformId: string, url: string): boolean {
+  const parsed = parseHttpsUrl(url);
+  if (!parsed) return false;
+  const host = parsed.hostname.toLowerCase();
   if (platformId === "blxckbook") {
-    return /^https:\/\/dxsh\.blxckbook\.jexxx\.us/i.test(url);
+    return host === "dxsh.blxckbook.jexxx.us";
   }
   if (platformId === "nxt") {
-    return /^https:\/\/dxsh\.nxt\.jexxx\.us/i.test(url);
+    return host === "dxsh.nxt.jexxx.us";
   }
   return false;
 }

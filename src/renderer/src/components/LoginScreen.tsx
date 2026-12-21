@@ -57,7 +57,7 @@ export default function LoginScreen({ onAuthenticated }: LoginScreenProps) {
         )) as {
           success: boolean;
           status?: string;
-          token?: string;
+          authenticated?: boolean;
           error?: string;
         };
 
@@ -68,7 +68,7 @@ export default function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           return;
         }
 
-        if (pollResult.status === "consumed" && pollResult.token) {
+        if (pollResult.status === "consumed" && pollResult.authenticated) {
           clearPollTimers();
           setPolling(false);
           onAuthenticated();

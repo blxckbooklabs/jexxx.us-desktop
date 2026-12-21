@@ -166,7 +166,7 @@ export default function App() {
 
   useEffect(() => {
     window.jexxxus.auth.getSession().then((session) => {
-      if (session?.token) {
+      if (session?.authenticated) {
         setAuthenticated(true);
       }
       setAuthChecking(false);

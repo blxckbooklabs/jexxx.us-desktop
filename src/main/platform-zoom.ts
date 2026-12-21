@@ -12,6 +12,7 @@ import {
   setActivePlatformForReload,
 } from "./platform-reload.js";
 import { attachDashboardGuard } from "./platform-dashboard-guard.js";
+import { isTrustedShellSender } from "./ipc-guard.js";
 
 let shellWebContents: WebContents | null = null;
 const guestByPlatform = new Map<string, WebContents>();
@@ -107,7 +108,8 @@ export function attachWebviewGuestAutoRegister(shell: WebContents): void {
 function registerPlatformZoomIpc(): void {
   ipcMain.on(
     "platform-zoom:register-guest",
-    (_event, payload: { platformId: string; webContentsId: number }) => {
+    (event, payload: { platformId: string; webContentsId: number }) => {
+      if (!isTrustedShellSender(event)) return;
       const guest = webContents.fromId(payload.webContentsId);
       if (!guest || guest.isDestroyed()) return;
       registerGuest(payload.platformId, guest);
@@ -115,13 +117,15 @@ function registerPlatformZoomIpc(): void {
     },
   );
 
-  ipcMain.on("platform-zoom:set-active", (_event, platformId: string) => {
+  ipcMain.on("platform-zoom:set-active", (event, platformId: string) => {
+    if (!isTrustedShellSender(event)) return;
     if (!platformId) return;
     setActivePlatformForReload(platformId);
     applyGuestZoom(platformId);
   });
 
-  ipcMain.on("platform-zoom:sync-map", (_event, map: PlatformZoomMap) => {
+  ipcMain.on("platform-zoom:sync-map", (event, map: PlatformZoomMap) => {
+    if (!isTrustedShellSender(event)) return;
     if (!map || typeof map !== "object") return;
     for (const [platformId, zoom] of Object.entries(map)) {
       if (typeof zoom === "number" && Number.isFinite(zoom)) {

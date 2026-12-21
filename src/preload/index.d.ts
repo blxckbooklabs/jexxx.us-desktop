@@ -21,11 +21,12 @@ interface JexxxusApi {
     deviceStart: () => Promise<unknown>;
     devicePoll: (userCode: string) => Promise<unknown>;
     getSession: () => Promise<{
-      token: string;
+      authenticated: true;
       email: string;
       userId: string;
       fullName?: string;
       imageUrl?: string | null;
+      expiresAt?: string;
     } | null>;
     syncCookies: () => Promise<{ success: boolean }>;
     logout: () => Promise<{ success: boolean }>;

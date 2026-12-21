@@ -58,14 +58,7 @@ export function platformIdFromGuestUrl(url: string): string | null {
 
   try {
     const origin = new URL(url).origin;
-    const fromOrigin = GUEST_ORIGIN_TO_PLATFORM_ID[origin];
-    if (fromOrigin) return fromOrigin;
-
-    for (const platform of PLATFORMS) {
-      if (url.startsWith(platform.url)) {
-        return platform.id;
-      }
-    }
+    return GUEST_ORIGIN_TO_PLATFORM_ID[origin] ?? null;
   } catch {
     return null;
   }

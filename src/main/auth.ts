@@ -9,6 +9,7 @@ import {
 } from "./auth-store.js";
 import { clearCliCredentials, syncCliCredentials } from "./cli-credentials-sync.js";
 import { notifyPlatformAuthSync } from "./platform-auth-sync.js";
+import { isTrustedShellSender } from "./ipc-guard.js";
 
 interface DevicePollResponse {
   status: "pending" | "authorized" | "consumed" | "denied" | "expired" | "not_found";
@@ -40,6 +41,27 @@ export interface AuthSession {
   userId: string;
   fullName?: string;
   imageUrl?: string | null;
+}
+
+export interface PublicAuthSession {
+  authenticated: true;
+  email: string;
+  userId: string;
+  fullName?: string;
+  imageUrl?: string | null;
+  expiresAt?: string;
+}
+
+function toPublicSession(session: AuthSession | null): PublicAuthSession | null {
+  if (!session?.token) return null;
+  return {
+    authenticated: true,
+    email: session.email,
+    userId: session.userId,
+    fullName: session.fullName,
+    imageUrl: session.imageUrl ?? null,
+    expiresAt: session.expiresAt,
+  };
 }
 
 let cachedSession: AuthSession | null = null;
@@ -88,7 +110,7 @@ async function sha256Base64Url(input: string): Promise<string> {
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/** Platform origins that must receive Clerk session cookies in the shared session. */
+/** Authenticated platform origins that receive host-scoped Clerk session cookies. */
 const CLERK_COOKIE_URLS = [
   "https://blxckbook.jexxx.us",
   "https://blxckchat.jexxx.us",
@@ -100,25 +122,34 @@ const CLERK_COOKIE_URLS = [
   "https://veil.jexxx.us",
   "https://music.jexxx.us",
   "https://bible.jexxx.us",
-  "https://law.jexxx.us",
-  "https://docs.jexxx.us",
 ] as const;
 
 /** Production Clerk reads __session; dev/sync flows also use __clerk_db_jwt and __client_uat. */
 const CLERK_SESSION_COOKIE_NAMES = ["__session", "__clerk_db_jwt", "__client_uat"] as const;
 
+const CLERK_LOGOUT_COOKIE_NAMES: readonly string[] = [
+  ...CLERK_SESSION_COOKIE_NAMES,
+  "__client",
+  "client-uat",
+  "client-preloaded-state",
+];
+
+const DEFAULT_COOKIE_TTL_MS = 60 * 60 * 1000; // 1 hour fallback when expiresAt is absent
+
 /**
- * Inject Clerk session cookies into the default session so all webviews
- * (partition persist:default) are authenticated on .jexxx.us domains.
+ * Inject host-scoped Clerk session cookies into the default session so authenticated
+ * platform webviews (partition persist:default) are signed in without exposing the
+ * JWT to public or unrelated *.jexxx.us subdomains.
  */
 export async function injectClerkCookies(
   accessToken: string,
   expiresAt?: string,
 ): Promise<void> {
   const ses = session.defaultSession;
-  const expirationDate = expiresAt
-    ? Math.floor(new Date(expiresAt).getTime() / 1000)
-    : Math.floor((Date.now() + 365 * 24 * 60 * 60 * 1000) / 1000);
+  const parsedExpiry = expiresAt ? new Date(expiresAt).getTime() : NaN;
+  const expirationDate = Number.isFinite(parsedExpiry)
+    ? Math.floor(parsedExpiry / 1000)
+    : Math.floor((Date.now() + DEFAULT_COOKIE_TTL_MS) / 1000);
 
   const uat = Math.floor(Date.now() / 1000).toString();
 
@@ -130,7 +161,6 @@ export async function injectClerkCookies(
           url,
           name,
           value,
-          domain: ".jexxx.us",
           path: "/",
           secure: true,
           httpOnly: false,
@@ -266,7 +296,7 @@ export async function startDeviceAuth(): Promise<{
 }
 
 export async function pollDeviceAuth(userCode: string): Promise<{
-  success: boolean; status?: string; token?: string; email?: string; userId?: string; error?: string;
+  success: boolean; status?: string; authenticated?: boolean; email?: string; userId?: string; error?: string;
 }> {
   if (!activeFlow) {
     return { success: false, error: "No active auth flow — please start again" };
@@ -295,38 +325,64 @@ export async function pollDeviceAuth(userCode: string): Promise<{
       activeFlow = null;
     }
     return {
-      success: true, status: result.status,
-      token: result.accessToken, email: result.email, userId: result.userId,
+      success: true,
+      status: result.status,
+      authenticated: result.status === "consumed" && Boolean(result.accessToken),
+      email: result.email,
+      userId: result.userId,
     };
   } catch (err) {
     return { success: false, error: String(err) };
   }
 }
 
-ipcMain.handle("auth:device-start", async () => startDeviceAuth());
+ipcMain.handle("auth:device-start", async (event) => {
+  if (!isTrustedShellSender(event)) {
+    return { success: false, error: "Unauthorized IPC sender" };
+  }
+  return startDeviceAuth();
+});
 
-ipcMain.handle("auth:device-poll", async (_event, userCode: string) => pollDeviceAuth(userCode));
+ipcMain.handle("auth:device-poll", async (event, userCode: string) => {
+  if (!isTrustedShellSender(event)) {
+    return { success: false, error: "Unauthorized IPC sender" };
+  }
+  return pollDeviceAuth(userCode);
+});
 
-ipcMain.handle("auth:get-session", () => cachedSession);
+ipcMain.handle("auth:get-session", (event) => {
+  if (!isTrustedShellSender(event)) return null;
+  return toPublicSession(cachedSession);
+});
 
-ipcMain.handle("auth:sync-cookies", async () => {
+ipcMain.handle("auth:sync-cookies", async (event) => {
+  if (!isTrustedShellSender(event)) return { success: false };
   if (!cachedSession?.token) return { success: false };
   await refreshClerkSessionCookies();
   return { success: true };
 });
 
-ipcMain.handle("auth:logout", async () => {
+ipcMain.handle("auth:logout", async (event) => {
+  if (!isTrustedShellSender(event)) return { success: false };
   cachedSession = null;
   activeFlow = null;
   clearCliCredentials();
   await clearPersistedSession();
   try {
     const ses = session.defaultSession;
+    // Remove host-scoped cookies on every concrete authenticated origin
+    for (const url of CLERK_COOKIE_URLS) {
+      for (const name of CLERK_LOGOUT_COOKIE_NAMES) {
+        await ses.cookies.remove(url, name).catch(() => {});
+      }
+    }
+    // Also clean up any legacy domain-wide .jexxx.us cookies
     const cookies = await ses.cookies.get({ domain: ".jexxx.us" });
-    const clerkCookieNames = ["__clerk_db_jwt", "__session", "__client", "client-uat", "client-preloaded-state"];
     for (const cookie of cookies) {
-      if (clerkCookieNames.includes(cookie.name)) {
-        await ses.cookies.remove(`https://${cookie.domain}${cookie.path}`, cookie.name);
+      if (CLERK_LOGOUT_COOKIE_NAMES.includes(cookie.name) && cookie.domain) {
+        const host = cookie.domain.replace(/^\./, "");
+        const path = cookie.path || "/";
+        await ses.cookies.remove(`https://${host}${path}`, cookie.name).catch(() => {});
       }
     }
   } catch { /* ignore */ }

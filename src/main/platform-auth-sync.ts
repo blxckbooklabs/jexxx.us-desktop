@@ -83,10 +83,11 @@ function sessionIdentity(cookies: Electron.Cookie[]): string {
 }
 
 async function readIdentity(): Promise<string> {
-  const cookies = await session.defaultSession.cookies.get({
-    domain: ".jexxx.us",
-  });
-  return sessionIdentity(cookies);
+  const [hostCookies, domainCookies] = await Promise.all([
+    session.defaultSession.cookies.get({ url: "https://secure.jexxx.us" }),
+    session.defaultSession.cookies.get({ domain: ".jexxx.us" }),
+  ]);
+  return sessionIdentity([...hostCookies, ...domainCookies]);
 }
 
 async function refreshAuthState(triggerSync: boolean): Promise<void> {

@@ -6,6 +6,7 @@ import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { kingdomCliEnv } from "../shared/kingdom-env.js";
 import { Osc52StreamParser } from "../shared/terminal-osc52.js";
+import { isTrustedShellSender } from "./ipc-guard.js";
 
 let ptyProcess: ReturnType<typeof ptySpawn> | null = null;
 const osc52Parser = new Osc52StreamParser();
@@ -248,9 +249,30 @@ export function getCliInfo(): CliInfo {
   };
 }
 
+const SENSITIVE_PARENT_ENV_KEYS = new Set([
+  "CSC_LINK",
+  "CSC_KEY_PASSWORD",
+  "APPLE_ID",
+  "APPLE_APP_SPECIFIC_PASSWORD",
+  "APPLE_TEAM_ID",
+  "OPENCODE_API_KEY",
+  "GITHUB_TOKEN",
+  "GH_TOKEN",
+  "AWS_SECRET_ACCESS_KEY",
+  "AWS_SESSION_TOKEN",
+  "SUPABASE_SERVICE_ROLE_KEY",
+  "SUPABASE_KEY",
+]);
+
 function ptyEnv(electronAsNode: boolean): Record<string, string> {
+  const sanitizedParent: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v !== undefined && !SENSITIVE_PARENT_ENV_KEYS.has(k)) {
+      sanitizedParent[k] = v;
+    }
+  }
   const env: Record<string, string> = {
-    ...process.env,
+    ...sanitizedParent,
     ...kingdomCliEnv(),
     PATH: getExpandedPath(),
     FORCE_COLOR: "1",
@@ -368,11 +390,20 @@ function startPty(): {
 
     ptyProcess.onData((data: string) => {
       const { cleaned, copies } = osc52Parser.feed(data);
-      for (const text of copies) {
-        try {
-          clipboard.writeText(text);
-        } catch {
-          /* best-effort */
+      // Only honor OSC 52 clipboard writes when the terminal panel is actively focused
+      // so background/unfocused CLI output cannot silently spoof the system clipboard.
+      const allowOsc52Clipboard =
+        terminalInputActive &&
+        mainWindow !== null &&
+        !mainWindow.isDestroyed() &&
+        mainWindow.isFocused();
+      if (allowOsc52Clipboard) {
+        for (const text of copies) {
+          try {
+            clipboard.writeText(text);
+          } catch {
+            /* best-effort */
+          }
         }
       }
       if (!cleaned) return;
@@ -402,16 +433,32 @@ function startPty(): {
   }
 }
 
-ipcMain.handle("terminal:spawn", async () => startPty());
+ipcMain.handle("terminal:spawn", async (event) => {
+  if (!isTrustedShellSender(event)) {
+    return { success: false, error: "Unauthorized IPC sender" };
+  }
+  return startPty();
+});
 
-ipcMain.handle("terminal:is-running", () => ({
-  running: ptyProcess !== null,
-  pid: ptyProcess?.pid ?? null,
-}));
+ipcMain.handle("terminal:is-running", (event) => {
+  if (!isTrustedShellSender(event)) {
+    return { running: false, pid: null };
+  }
+  return {
+    running: ptyProcess !== null,
+    pid: ptyProcess?.pid ?? null,
+  };
+});
 
-ipcMain.handle("terminal:get-cli-info", () => getCliInfo());
+ipcMain.handle("terminal:get-cli-info", (event) => {
+  if (!isTrustedShellSender(event)) return null;
+  return getCliInfo();
+});
 
-ipcMain.handle("terminal:install-global", async () => {
+ipcMain.handle("terminal:install-global", async (event) => {
+  if (!isTrustedShellSender(event)) {
+    return { success: false, error: "Unauthorized IPC sender" };
+  }
   const bundledDir = join(process.resourcesPath ?? "", "jexxxus-cli");
   if (!existsSync(join(bundledDir, "dist", "index.js"))) {
     const devDir = join(__dirname, "..", "..", "..", "jexxx.us-cli");
@@ -454,33 +501,39 @@ ipcMain.handle("terminal:install-global", async () => {
   }
 });
 
-ipcMain.on("terminal:write", (_event, data: string) => {
+ipcMain.on("terminal:write", (event, data: string) => {
+  if (!isTrustedShellSender(event)) return;
+  if (typeof data !== "string") return;
   if (ptyProcess) {
     ptyProcess.write(data);
   }
 });
 
-ipcMain.handle("terminal:focus", () => {
+ipcMain.handle("terminal:focus", (event) => {
+  if (!isTrustedShellSender(event)) return { success: false };
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.focus();
   }
   return { success: true };
 });
 
-ipcMain.handle("terminal:set-active", (_event, active: boolean) => {
-  terminalInputActive = active;
-  if (active && mainWindow && !mainWindow.isDestroyed()) {
+ipcMain.handle("terminal:set-active", (event, active: boolean) => {
+  if (!isTrustedShellSender(event)) return { success: false };
+  terminalInputActive = Boolean(active);
+  if (terminalInputActive && mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.focus();
   }
   return { success: true };
 });
 
-ipcMain.handle("terminal:kill", () => {
+ipcMain.handle("terminal:kill", (event) => {
+  if (!isTrustedShellSender(event)) return { success: false };
   disposeTerminal();
   return { success: true };
 });
 
-ipcMain.handle("terminal:resize", (_event, cols: number, rows: number) => {
+ipcMain.handle("terminal:resize", (event, cols: number, rows: number) => {
+  if (!isTrustedShellSender(event)) return { success: false };
   if (!ptyProcess) {
     return { success: true };
   }

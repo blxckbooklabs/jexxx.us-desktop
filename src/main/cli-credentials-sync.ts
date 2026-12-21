@@ -30,6 +30,11 @@ function ensureCredsDir(): void {
   if (!existsSync(CREDS_DIR)) {
     mkdirSync(CREDS_DIR, { recursive: true, mode: 0o700 });
   }
+  try {
+    chmodSync(CREDS_DIR, 0o700);
+  } catch {
+    /* best effort */
+  }
 }
 
 /** Mirror desktop Clerk session into ~/.jexxxus/credentials.json for the embedded CLI. */
